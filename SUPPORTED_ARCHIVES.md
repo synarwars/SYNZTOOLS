@@ -17,3 +17,14 @@ This is not a universal all-GPU promise. The current native hook and root carrie
 ## GPU vendor boundary
 
 The app can identify common Adreno, Mali/Immortalis, PowerVR, Xclipse, NVIDIA, Intel, and software-renderer labels for diagnostics. This does not make the driver archives universal. The current custom ICD injection path remains ARM64 and Adreno-oriented; non-Adreno archives must not be treated as compatible without a matching vendor-specific backend and device validation.
+
+
+## Additional user-supplied archives inspected
+
+| Supplied archive | Inventory result | Activation boundary |
+|---|---|---|
+| `OGL_744.16_VK1.3_[R].zip` | 82 entries; Adreno vendor layout with `lib64/hw/vulkan.adreno.so`, EGL/GLES, OpenCL, KBC blobs, firmware, permissions XML and installer scripts; includes 32-bit companions | Vendor package, not a single drop-in app-private ICD. Preserve package layout and require matching Qualcomm vendor stack. |
+| `OGL_676.63_VK_1.3_[R].zip` | 90 entries; Adreno vendor layout with `lib64/hw/vulkan.adreno.so`, 32-bit companions, EGL/GLES, OpenCL, KBC blobs, firmware, permissions XML and installer scripts | Same vendor-package boundary; do not cherry-pick one library and report the complete package applied. |
+| `turnip_amaral_26.3.0-devel_v4.7.3.8.zip` | 2 entries; `libvulkan_freedreno.so` and `meta.json`; metadata identifies Android API 29 minimum and Vulkan 1.4.363 | Android/Bionic Turnip; still requires matching Adreno generation and ARM64 ELF validation. |
+
+The complete read-only ZIP inventory is exposed through `DriverArchiveInspector`. It enumerates all files, native libraries, JSON/XML metadata, scripts, firmware/binary payloads, and candidate Vulkan ICDs. Inventory is not equivalent to successful installation or activation.

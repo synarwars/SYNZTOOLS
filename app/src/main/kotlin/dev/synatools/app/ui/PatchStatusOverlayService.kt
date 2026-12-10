@@ -49,13 +49,15 @@ class PatchStatusOverlayService : Service() {
         val driverName = intent?.getStringExtra(EXTRA_DRIVER)
           ?: getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("active_driver", "Driver")
           .orEmpty()
+        val status = intent?.getStringExtra(EXTRA_STATUS) ?: "PATCHED"
+        val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
         if (packageName.isBlank()) {
           stopSelf()
           return START_NOT_STICKY
         }
         startStatusForeground()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
-          showOverlay(appName, driverName, packageName)
+          showOverlay(appName, driverName, packageName, status, progress)
         } else {
           stopForeground(STOP_FOREGROUND_REMOVE)
           stopSelf()
@@ -91,7 +93,7 @@ class PatchStatusOverlayService : Service() {
     }
   }
 
-  private fun showOverlay(appName: String, driverName: String, packageName: String) {
+  private fun showOverlay(appName: String, driverName: String, packageName: String, status: String, progress: Int) {
     removeOverlay()
     val wm = getSystemService(WINDOW_SERVICE) as WindowManager
     val root = LinearLayout(this).apply {
@@ -105,7 +107,12 @@ class PatchStatusOverlayService : Service() {
       }
     }
     val label = TextView(this).apply {
-      text = "SYN  •  $appName\n$driverName  •  $packageName"
+      text = buildString {
+        append("SYN  •  $status")
+        if (progress in 0..100) append("  $progress%")
+        append("\\n$appName  •  $driverName")
+        append("\\n$packageName")
+      }
       setTextColor(Color.WHITE)
       textSize = 11f
       typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -169,16 +176,27 @@ class PatchStatusOverlayService : Service() {
     const val EXTRA_PACKAGE = "package_name"
     const val EXTRA_APP = "app_name"
     const val EXTRA_DRIVER = "driver_name"
+    const val EXTRA_STATUS = "patch_status"
+    const val EXTRA_PROGRESS = "patch_progress"
     private const val CHANNEL_ID = "synatools_patch_status"
     private const val NOTIFICATION_ID = 7201
     private const val PREFS = "synatools_patch_status"
 
-    fun update(context: Context, packageName: String, appName: String, driverName: String) {
+    fun update(
+      context: Context,
+      packageName: String,
+      appName: String,
+      driverName: String,
+      status: String = "PATCHED",
+      progress: Int = -1
+    ) {
       val intent = Intent(context, PatchStatusOverlayService::class.java).apply {
         action = ACTION_UPDATE
         putExtra(EXTRA_PACKAGE, packageName)
         putExtra(EXTRA_APP, appName)
         putExtra(EXTRA_DRIVER, driverName)
+        putExtra(EXTRA_STATUS, status)
+        putExtra(EXTRA_PROGRESS, progress)
       }
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
       else context.startService(intent)

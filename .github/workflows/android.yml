@@ -146,8 +146,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Run unit tests (temporarily deferred to prioritize APK build)
-        if: false
+      - name: Build APK fixture for patcher tests
+        run: ./gradlew --no-daemon :spike:vkprobe:assembleDebug
+
+      - name: Run unit tests
         run: ./gradlew --no-daemon test
 
       - name: Assemble debug APK
