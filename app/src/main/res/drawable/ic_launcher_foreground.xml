@@ -1,2 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/synatools_logo" android:gravity="center" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Compact SYN monogram, optically centered for adaptive-icon safe zone. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#D9FFFC"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M39,34 C34,29 24,29 20,35 C14,44 24,49 31,52 C39,55 42,62 36,70 C31,77 21,77 15,71" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#36D6C5"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M47,34 L61,55 L75,34 M61,55 L61,76" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#D9FFFC"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M72,76 L72,34 L94,76 L94,34" />
+</vector>
