@@ -6,8 +6,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(ADRENOTOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../third_party/libadrenotools")
-
-add_subdirectory("${ADRENOTOOLS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/adrenotools_build")
+if(EXISTS "${ADRENOTOOLS_DIR}/CMakeLists.txt")
+    add_subdirectory("${ADRENOTOOLS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/adrenotools_build")
+else()
+    include(FetchContent)
+    FetchContent_Declare(libadrenotools
+        GIT_REPOSITORY https://github.com/bylaws/libadrenotools.git
+        GIT_TAG master
+    )
+    FetchContent_MakeAvailable(libadrenotools)
+    set(ADRENOTOOLS_DIR "${libadrenotools_SOURCE_DIR}")
+endif()
 
 add_library(vkprobe SHARED vkprobe.cpp)
 
