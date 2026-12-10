@@ -10,8 +10,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -46,6 +56,7 @@ import dev.synatools.app.ui.theme.SynaToolsTheme
 import dev.synatools.app.ui.theme.PrimaryNeon
 import dev.synatools.app.ui.theme.SurfaceDark
 import dev.synatools.app.ui.theme.TextSecondary
+import dev.synatools.app.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -215,34 +226,63 @@ class MainActivity : ComponentActivity() {
 
     Scaffold(
       bottomBar = {
-        NavigationBar(
-          containerColor = SurfaceDark,
-          contentColor = PrimaryNeon
-        ) {
-          Screen.entries.forEach { screen ->
-            NavigationBarItem(
-              selected = currentScreen == screen,
-              onClick = { currentScreen = screen },
-              icon = { Icon(screen.icon, contentDescription = screen.title) },
-              label = { Text(screen.title) },
-              colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = Color.Black,
-                selectedTextColor = PrimaryNeon,
-                indicatorColor = PrimaryNeon,
-                unselectedIconColor = TextSecondary,
-                unselectedTextColor = TextSecondary
+        Column {
+          NavigationBar(
+            containerColor = SurfaceDark,
+            contentColor = PrimaryNeon
+          ) {
+            Screen.entries.forEach { screen ->
+              NavigationBarItem(
+                selected = currentScreen == screen,
+                onClick = { currentScreen = screen },
+                icon = { Icon(screen.icon, contentDescription = screen.title) },
+                label = null,
+                alwaysShowLabel = false,
+                colors = NavigationBarItemDefaults.colors(
+                  selectedIconColor = Color.Black,
+                  indicatorColor = PrimaryNeon,
+                  unselectedIconColor = TextSecondary
+                )
               )
-            )
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth().clickable {
+              runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://saweria.co/synarwars")))
+              }.onFailure {
+                Toast.makeText(this@MainActivity, "Unable to open donation page", Toast.LENGTH_SHORT).show()
+              }
+            }.padding(vertical = 7.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+          ) {
+            Text("Donate", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
           }
         }
       },
       containerColor = BgDark
     ) { padding ->
-      Box(
+      Column(
         modifier = Modifier
           .fillMaxSize()
           .padding(padding)
       ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.synatools_logo),
+            contentDescription = "SynaTools logo",
+            modifier = Modifier.size(38.dp)
+          )
+          androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text("SynaTools", color = PrimaryNeon, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Created by @synarwars", color = TextSecondary, fontSize = 11.sp)
+          }
+        }
+        Box(modifier = Modifier.fillMaxSize().weight(1f)) {
         when (currentScreen) {
           Screen.GAMES -> GamesScreen(
             games = games,
@@ -449,6 +489,7 @@ class MainActivity : ComponentActivity() {
             progress = patchProgressPercent,
             onDismiss = {}
           )
+        }
         }
       }
     }
