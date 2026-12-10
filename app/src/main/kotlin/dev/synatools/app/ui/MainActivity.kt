@@ -166,16 +166,30 @@ class MainActivity : ComponentActivity() {
     fun loadGames(includeSystem: Boolean = includeSystemApps) {
       lifecycleScope.launch {
         isGamesLoading = true
-        games = scanner.scanGames(includeAllApps = includeSystem)
-        isGamesLoading = false
+        try {
+          games = runCatching {
+            scanner.scanGames(includeAllApps = includeSystem)
+          }.onFailure { error ->
+            android.util.Log.e("SynaTools", "Game scan failed; keeping the app open", error)
+          }.getOrDefault(emptyList())
+        } finally {
+          isGamesLoading = false
+        }
       }
     }
 
     fun loadCatalog() {
       lifecycleScope.launch {
         isCatalogLoading = true
-        catalogDrivers = app.catalogRepository.fetchAllSources()
-        isCatalogLoading = false
+        try {
+          catalogDrivers = runCatching {
+            app.catalogRepository.fetchAllSources()
+          }.onFailure { error ->
+            android.util.Log.e("SynaTools", "Driver catalog load failed; keeping the app open", error)
+          }.getOrDefault(emptyList())
+        } finally {
+          isCatalogLoading = false
+        }
       }
     }
 
