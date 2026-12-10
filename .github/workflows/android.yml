@@ -128,7 +128,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platform-tools" \
             "platforms;android-36" \
-            "build-tools;36.0.0"
+            "build-tools;36.0.0" \\
+            "cmake;3.31.6" \\
+            "ndk;27.2.12479018"
 
       - name: Record source inventory
         if: always()
