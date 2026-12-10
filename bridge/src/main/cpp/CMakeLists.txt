@@ -11,7 +11,7 @@ else()
     include(FetchContent)
     FetchContent_Declare(libadrenotools
         GIT_REPOSITORY https://github.com/bylaws/libadrenotools.git
-        GIT_TAG main
+        GIT_TAG master
     )
     FetchContent_MakeAvailable(libadrenotools)
     set(ADRENOTOOLS_DIR "${libadrenotools_SOURCE_DIR}")
