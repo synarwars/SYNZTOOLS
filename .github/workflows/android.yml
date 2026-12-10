@@ -16,9 +16,12 @@ concurrency:
 
 jobs:
   build:
-    name: Test and build debug APK
+    name: Inspect, test and build Android
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,20 +36,46 @@ jobs:
           test -f source/gradlew
           test -f source/settings.gradle.kts
           chmod +x source/gradlew
+          {
+            echo "SOURCE FILE INVENTORY"
+            find source -maxdepth 4 -type f | sort | head -n 500
+            echo
+            echo "ANDROID CONFIGURATION"
+            find source -name build.gradle -o -name build.gradle.kts -o -name gradle.properties -o -name AndroidManifest.xml | sort
+            echo
+            echo "APP SDK CONFIG"
+            grep -R -nE 'compileSdk|minSdk|targetSdk|applicationId|namespace' source --include='build.gradle' --include='build.gradle.kts' | head -n 250 || true
+          } > source-inventory.txt
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
           cache: gradle
           cache-dependency-path: source/gradle/wrapper/gradle-wrapper.properties
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses >/dev/null || true
+      - name: Upload source snapshot for audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SynaTools-source-snapshot
+          path: |
+            source/
+            source-inventory.txt
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Run unit tests
         working-directory: source
