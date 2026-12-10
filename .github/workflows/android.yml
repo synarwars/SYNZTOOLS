@@ -113,6 +113,26 @@ jobs:
             git push
           fi
 
+      - name: Extract canonical feature references for review
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reference-sources"
+          unzip -q k.zip -d "$RUNNER_TEMP/reference-sources/ka0sgfx"
+          unzip -q c.zip -d "$RUNNER_TEMP/reference-sources/catsmoker"
+          test -d "$RUNNER_TEMP/reference-sources/ka0sgfx/Ka0SGFX-2.1.1"
+          test -d "$RUNNER_TEMP/reference-sources/catsmoker/catsmoker-app-22-2.1.1"
+          (cd "$RUNNER_TEMP/reference-sources" && zip -qr "$RUNNER_TEMP/synatools-reference-sources.zip" .)
+          echo "Both reference archives extracted successfully for source review."
+
+      - name: Upload extracted feature references
+        uses: actions/upload-artifact@v4
+        with:
+          name: SynaTools-feature-reference-sources
+          path: ${{ runner.temp }}/synatools-reference-sources.zip
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
