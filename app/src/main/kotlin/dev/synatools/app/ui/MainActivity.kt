@@ -412,6 +412,14 @@ class MainActivity : ComponentActivity() {
                   "Starting APK patch workflow..."
                 }
                 patchProgressPercent = 0.05f
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                  Settings.canDrawOverlays(this@MainActivity) &&
+                  patchStatusPrefs.getBoolean("overlay_enabled", true)) {
+                  PatchStatusOverlayService.update(
+                    this@MainActivity, targetGame.packageName, targetGame.appName,
+                    driver.name, "PATCHING", 5
+                  )
+                }
 
                 val res = orchestrator.patchAndInstallGame(
                   targetGame,
@@ -420,6 +428,14 @@ class MainActivity : ComponentActivity() {
                 ) { step, progress ->
                   patchProgressStep = step
                   patchProgressPercent = progress
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    Settings.canDrawOverlays(this@MainActivity) &&
+                    patchStatusPrefs.getBoolean("overlay_enabled", true)) {
+                    PatchStatusOverlayService.update(
+                      this@MainActivity, targetGame.packageName, targetGame.appName,
+                      driver.name, "PATCHING", (progress * 100).toInt().coerceIn(0, 100)
+                    )
+                  }
                 }
 
                 patchProgressStep = null
@@ -439,7 +455,7 @@ class MainActivity : ComponentActivity() {
                     .putBoolean("overlay_enabled", true)
                     .apply()
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this@MainActivity)) {
-                    PatchStatusOverlayService.update(this@MainActivity, targetGame.packageName, targetGame.appName, driver.name)
+                    PatchStatusOverlayService.update(this@MainActivity, targetGame.packageName, targetGame.appName, driver.name, "PATCHED", 100)
                   } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     Toast.makeText(this@MainActivity, "Allow display over other apps to enable the floating patch status.", Toast.LENGTH_LONG).show()
                     runCatching {
@@ -450,6 +466,14 @@ class MainActivity : ComponentActivity() {
                   loadGames()
                   loadCatalog()
                 } else {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    Settings.canDrawOverlays(this@MainActivity) &&
+                    patchStatusPrefs.getBoolean("overlay_enabled", true)) {
+                    PatchStatusOverlayService.update(
+                      this@MainActivity, targetGame.packageName, targetGame.appName,
+                      driver.name, "FAILED", -1
+                    )
+                  }
                   Toast.makeText(this@MainActivity, "Failed: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
                 }
               }
