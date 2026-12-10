@@ -8,9 +8,12 @@ import java.io.InputStream
 import java.util.regex.Pattern
 import java.util.zip.ZipEntry
 
-class ApkPatcherEngine(
-  private val credentials: ApkSignerUtil.SignerCredentials = ApkSignerUtil.loadDefaultCredentials()
-) {
+class ApkPatcherEngine {
+  // Defer keystore loading until a patch/sign operation is requested.
+  // Device-specific PKCS12 provider failures must not prevent app startup.
+  private val credentials: ApkSignerUtil.SignerCredentials by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    ApkSignerUtil.loadDefaultCredentials()
+  }
   companion object {
     private const val BOOTSTRAP_DEX_RES = "/bootstrap.dex"
     private val NATIVE_LIBS = listOf(
