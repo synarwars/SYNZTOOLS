@@ -312,7 +312,7 @@ class RootDriverManager(
       [ -z "${'$'}VK_HW" ] && VK_HW="adreno"
       BOARD_PLT=$(getprop ro.board.platform)
       BACKUP_DIR="$SYNA_ROOT_DIR/carrier_backup/${carrier.packageName}"
-      OWNED_LIST="${'
+      OWNED_LIST="${'$'}BACKUP_DIR/owned_files"
 
       # Preserve OEM carrier libraries. Never remove unrelated .so files.
       for TARGET_NAME in "vulkan.${'$'}VK_HW.so"; do
