@@ -43,14 +43,12 @@ class DriverManager(private val context: Context) {
       val jsonManifests = mutableListOf<String>()
       when (destFile.extension.lowercase()) {
         "zip" -> ZipFile(destFile).use { zip ->
-          val entries = zip.entries()
-          while (entries.hasMoreElements()) {
-            val entry = entries.nextElement()
-            if (entry.isDirectory) continue
-            val normalized = entry.name.replace('\\', '/')
-            archiveEntries += normalized
-            if (normalized.substringAfterLast('/').endsWith(".so", ignoreCase = true)) nativeLibraries += normalized
-            if (normalized.endsWith(".json", ignoreCase = true)) jsonManifests += normalized
+          val archiveReport = DriverArchiveInspector.inspect(destFile)
+          archiveEntries += archiveReport.entries.map { it.path }
+          nativeLibraries += archiveReport.nativeLibraries
+          jsonManifests += archiveReport.jsonManifests
+          if (archiveReport.warnings.isNotEmpty()) {
+            Log.w(TAG, "Driver archive inspection warnings: ${archiveReport.warnings.joinToString("; ")}")
           }
           val metaEntry = zip.getEntry("meta.json")
           if (metaEntry != null) {
@@ -62,7 +60,7 @@ class DriverManager(private val context: Context) {
             obj?.get("driverVersion")?.toString()?.removeSurrounding("\"")?.takeIf { it.isNotBlank() }?.let { metaVersion = it }
             obj?.get("abi")?.toString()?.removeSurrounding("\"")?.takeIf { it.isNotBlank() }?.let { platformAbi = it }
           }
-          val candidates = archiveEntries.filter { it.endsWith(".so", true) && it.substringAfterLast('/').contains("vulkan", true) }
+          val candidates = archiveReport.vulkanCandidates.map { it.path }
           val preferred = candidates.sortedByDescending { path ->
             val lower = path.lowercase()
             when {
