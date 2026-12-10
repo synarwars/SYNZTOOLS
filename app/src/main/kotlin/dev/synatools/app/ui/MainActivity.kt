@@ -92,7 +92,11 @@ class MainActivity : ComponentActivity() {
     val activeDriver = prefs.getString("active_driver", "Driver")
     if (prefs.getBoolean("overlay_enabled", true) && !activePackage.isNullOrBlank() &&
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
-      PatchStatusOverlayService.update(this, activePackage, activeApp.orEmpty(), activeDriver.orEmpty())
+      runCatching {
+        PatchStatusOverlayService.update(this, activePackage, activeApp.orEmpty(), activeDriver.orEmpty())
+      }.onFailure {
+        android.util.Log.e("SynaTools", "Unable to restore patch status overlay", it)
+      }
     }
   }
 
@@ -105,7 +109,19 @@ class MainActivity : ComponentActivity() {
     val operatingMode by app.privilegedClient.operatingMode.collectAsState()
     val modePreference by app.privilegedClient.modePreference.collectAsState()
 
-    var detectedGpu by remember { mutableStateOf(GpuDetector.detect()) }
+    // Do not create an EGL context during initial Compose composition on the UI thread.
+    // Some vendor EGL implementations terminate or throw when queried from this path.
+    var detectedGpu by remember {
+      mutableStateOf(
+        dev.synatools.app.drivers.AdrenoGpu(
+          model = null,
+          gen = dev.synatools.app.drivers.AdrenoGen.UNKNOWN,
+          rawRenderer = "Detecting GPU…",
+          family = dev.synatools.app.drivers.GpuFamily.UNKNOWN,
+          vendor = dev.synatools.app.drivers.GpuVendor.UNKNOWN
+        )
+      )
+    }
 
     var games by remember { mutableStateOf<List<GameApp>>(emptyList()) }
     var isGamesLoading by remember { mutableStateOf(false) }
@@ -165,7 +181,17 @@ class MainActivity : ComponentActivity() {
 
     LaunchedEffect(Unit) {
       withContext(Dispatchers.IO) {
-        detectedGpu = GpuDetector.detect()
+        detectedGpu = runCatching { GpuDetector.detect() }
+          .getOrElse { error ->
+            android.util.Log.e("SynaTools", "GPU detection failed", error)
+            dev.synatools.app.drivers.AdrenoGpu(
+              model = null,
+              gen = dev.synatools.app.drivers.AdrenoGen.UNKNOWN,
+              rawRenderer = "GPU detection unavailable",
+              family = dev.synatools.app.drivers.GpuFamily.UNKNOWN,
+              vendor = dev.synatools.app.drivers.GpuVendor.UNKNOWN
+            )
+          }
       }
       runCatching { app.privilegedClient.refreshCapabilities() }
         .onFailure { android.util.Log.w("SynaTools", "Initial capability probe failed", it) }
