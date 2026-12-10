@@ -3,9 +3,6 @@ name: Android CI
 on:
   push:
     branches: [main]
-    paths:
-      - "SynaTools_Source_MultiGPU_Renderer.zip"
-      - ".github/workflows/android.yml"
   pull_request:
     branches: [main]
   workflow_dispatch:
