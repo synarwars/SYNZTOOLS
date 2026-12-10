@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     lifecycleScope.launch {
-      app.privilegedClient.refreshCapabilities()
+      runCatching { app.privilegedClient.refreshCapabilities() }
+        .onFailure { android.util.Log.w("SynaTools", "Capability refresh failed on resume", it) }
     }
     val prefs = getSharedPreferences("synatools_patch_status", MODE_PRIVATE)
     val activePackage = prefs.getString("active_package", null)
@@ -166,7 +167,8 @@ class MainActivity : ComponentActivity() {
       withContext(Dispatchers.IO) {
         detectedGpu = GpuDetector.detect()
       }
-      app.privilegedClient.refreshCapabilities()
+      runCatching { app.privilegedClient.refreshCapabilities() }
+        .onFailure { android.util.Log.w("SynaTools", "Initial capability probe failed", it) }
       loadGames()
       loadCatalog()
     }
