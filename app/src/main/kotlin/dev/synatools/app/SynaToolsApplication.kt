@@ -17,8 +17,9 @@ class SynaToolsApplication : Application() {
     private set
   lateinit var privilegedClient: PrivilegedClient
     private set
-  lateinit var patcherEngine: ApkPatcherEngine
-    private set
+  val patcherEngine: ApkPatcherEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    ApkPatcherEngine()
+  }
 
   override fun onCreate() {
     super.onCreate()
@@ -28,7 +29,6 @@ class SynaToolsApplication : Application() {
     driverDownloader = DriverDownloader(this)
     driverManager = DriverManager(this)
     privilegedClient = PrivilegedClient(this)
-    patcherEngine = ApkPatcherEngine()
   }
 
   companion object {
