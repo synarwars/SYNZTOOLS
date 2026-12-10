@@ -35,12 +35,15 @@ jobs:
           ARCHIVE="SynaTools_Source_MultiGPU_Renderer.zip"
           if [ -f "$ARCHIVE" ]; then
             cp README.md /tmp/synatools-readme.md
+            cp -a .github /tmp/synatools-github
             mkdir -p .migration
             unzip -q "$ARCHIVE" -d .migration
             test -f .migration/settings.gradle.kts
             test -f .migration/gradlew
             cp -a .migration/. .
             cp /tmp/synatools-readme.md README.md
+            rm -rf .github
+            cp -a /tmp/synatools-github .github
             rm -rf .migration "$ARCHIVE"
             chmod +x gradlew
             echo "Source archive expanded into repository root."
