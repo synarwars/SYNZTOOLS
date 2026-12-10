@@ -37,9 +37,9 @@ jobs:
             cp README.md /tmp/synatools-readme.md
             mkdir -p .migration
             unzip -q "$ARCHIVE" -d .migration
-            test -f .migration/source/settings.gradle.kts
-            test -f .migration/source/gradlew
-            cp -a .migration/source/. .
+            test -f .migration/settings.gradle.kts
+            test -f .migration/gradlew
+            cp -a .migration/. .
             cp /tmp/synatools-readme.md README.md
             rm -rf .migration "$ARCHIVE"
             chmod +x gradlew
