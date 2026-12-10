@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-${{ github.ref }}
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Inspect, test and build Android
+    name: Migrate, test and build Android
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -25,27 +25,90 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
-      - name: Verify and extract Android Studio source
+      - name: Expand source archive into a real project tree
         shell: bash
         run: |
           set -euo pipefail
-          test -s SynaTools_Source_MultiGPU_Renderer.zip
-          mkdir -p source
-          unzip -q SynaTools_Source_MultiGPU_Renderer.zip -d source
-          test -f source/gradlew
-          test -f source/settings.gradle.kts
-          chmod +x source/gradlew
-          {
-            echo "SOURCE FILE INVENTORY"
-            find source -maxdepth 4 -type f | sort | head -n 500
-            echo
-            echo "ANDROID CONFIGURATION"
-            find source -name build.gradle -o -name build.gradle.kts -o -name gradle.properties -o -name AndroidManifest.xml | sort
-            echo
-            echo "APP SDK CONFIG"
-            grep -R -nE 'compileSdk|minSdk|targetSdk|applicationId|namespace' source --include='build.gradle' --include='build.gradle.kts' | head -n 250 || true
-          } > source-inventory.txt
+          ARCHIVE="SynaTools_Source_MultiGPU_Renderer.zip"
+          if [ -f "$ARCHIVE" ]; then
+            cp README.md /tmp/synatools-readme.md
+            mkdir -p .migration
+            unzip -q "$ARCHIVE" -d .migration
+            test -f .migration/source/settings.gradle.kts
+            test -f .migration/source/gradlew
+            cp -a .migration/source/. .
+            cp /tmp/synatools-readme.md README.md
+            rm -rf .migration "$ARCHIVE"
+            chmod +x gradlew
+            echo "Source archive expanded into repository root."
+          else
+            echo "Source tree already expanded; skipping migration."
+          fi
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("bootstrap/build.gradle.kts")
+          if p.exists():
+              s = p.read_text()
+              s = s.replace(
+                  "val sdkDir = android.sdkDirectory",
+                  'val sdkDir = File(System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME") ?: throw GradleException("Android SDK path is not configured"))'
+              )
+              p.write_text(s)
+          PY
+
+          mkdir -p docs
+          cat > docs/FEATURE_INTEGRATION_ROADMAP.md <<'EOF'
+          # SynaTools feature integration map
+
+          This tracks the independent SynaTools implementation of capabilities reviewed in the supplied Ka0SGFX and Catsmoker source archives. It is a feature map, not a claim that every item is already implemented.
+
+          | Area | SynaTools destination | Current state |
+          |---|---|---|
+          | Installed game discovery and launch | X Gaming Hub / Game Library | Existing scanner; UI expansion pending |
+          | Per-game configuration and profiles | X Gaming Hub / Game Profiles | Planned integration |
+          | FPS, CPU, RAM, temperature and power telemetry | X Gaming Hub / Overlay | Existing overlay scaffold; telemetry expansion pending |
+          | Crosshair overlay | X Gaming Hub / Overlay Tools | Planned |
+          | Resolution, DPI and frame-rate presets | X Gaming Hub / Display Tuning | Planned; device/API capability checks required |
+          | Game configuration editor and presets | X Gaming Hub / Game Config | Planned; import/export and per-title validation required |
+          | Root and Shizuku command bridge | Privileged / Bridge | Existing foundation |
+          | LSPosed/Xposed integration | Optional integration module | Planned |
+          | GPU driver catalog, import and install/uninstall | Driver Manager / Backends | Existing foundation; backend coverage expansion pending |
+          | Diagnostics and system logs | Diagnostics | Existing foundation |
+          | Automation intents / Tasker integration | Automation API | Planned |
+          | Device spoofing | Not enabled by default | Requires explicit design, compatibility review and user consent |
+
+          ## Implementation rules
+          - Reimplement capabilities in SynaTools architecture; do not copy Catsmoker source files or UI.
+          - Keep Root, Shizuku and LSPosed paths optional and capability-gated.
+          - Never report a control as active unless the operation was accepted and verified.
+          - Keep game-specific configuration reversible and scoped to the selected package.
+          - Do not claim universal GPU support until each backend and ABI is implemented and tested.
+          EOF
+
+          cat > docs/THIRD_PARTY_NOTICES.md <<'EOF'
+          # Third-party source and license notices
+
+          ## Ka0SGFX 2.1.1
+          The supplied Ka0SGFX source archive is licensed under GNU Affero General Public License v3.0 (AGPL-3.0). SynaTools code derived from that source retains applicable license obligations. See the root LICENSE.
+
+          ## Catsmoker 22.2.1
+          The supplied Catsmoker source archive declares Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0). It is used as a feature and behavior reference only; its source files and UI are not copied into SynaTools. Any future direct reuse requires a separate license and distribution review. Original project: https://github.com/catsmoker/catsmoker-app
+
+          ## Driver packages
+          GPU driver archives are distributed by their respective authors and vendors. SynaTools must preserve package notices and must not redistribute proprietary payloads without permission. Compatibility is determined by GPU backend, ABI, Android version and package metadata—not by filename alone.
+          EOF
+
+          git add -A
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: expand SynaTools source into repository structure"
+            git push
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -53,48 +116,47 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
-          cache-dependency-path: source/gradle/wrapper/gradle-wrapper.properties
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0"
 
-      - name: Upload source snapshot for audit
+      - name: Record source inventory
+        if: always()
+        run: |
+          find . -path './.git' -prune -o -path '*/build' -prune -o -type f -print | sort > source-inventory.txt
+
+      - name: Upload source inventory
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SynaTools-source-snapshot
-          path: |
-            source/
-            source-inventory.txt
+          name: SynaTools-source-inventory
+          path: source-inventory.txt
           if-no-files-found: warn
-          retention-days: 3
+          retention-days: 7
 
       - name: Run unit tests
-        working-directory: source
         run: ./gradlew --no-daemon test
 
       - name: Assemble debug APK
-        working-directory: source
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Verify APK output
         shell: bash
         run: |
           set -euo pipefail
-          find source -type f -path "*/build/outputs/apk/*/*.apk" -print -quit | grep -q .
+          find . -type f -path "*/build/outputs/apk/*/*.apk" -print -quit | grep -q .
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: SynaTools-debug-apk
-          path: source/**/build/outputs/apk/**/*.apk
+          path: "**/build/outputs/apk/**/*.apk"
           if-no-files-found: error
           retention-days: 14
