@@ -55,7 +55,7 @@ object DriverArchiveInspector {
       while (enumeration.hasMoreElements()) {
         val item = enumeration.nextElement()
         if (item.isDirectory) continue
-        val normalized = item.name.replace('\\\\', '/')
+        val normalized = item.name.replace('\\', '/')
         if (normalized.startsWith('/') || normalized.split('/').any { it == ".." || it == "." }) {
           warnings += "Unsafe archive path ignored: ${item.name}"
           continue
