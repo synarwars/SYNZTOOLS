@@ -231,7 +231,7 @@ class DriverManager(private val context: Context) {
       }
     }
 
-    resolvedLibName = resolvedLibName.replace('\\\\', '/')
+    resolvedLibName = resolvedLibName.replace('\\', '/')
     require(resolvedLibName.isNotBlank() && !resolvedLibName.startsWith('/') &&
       resolvedLibName.split('/').none { it == ".." || it == "." || it.isBlank() }) {
       "Driver metadata contains an unsafe Vulkan library path."
