@@ -62,8 +62,8 @@ class UniversalDriverArchiveInspectorTest {
   }
   @Test
   fun readsAndChecksumsEveryArchiveEntryIncludingDependencies() {
-    val dependency = elf64Arm64()
-    val icd = elf64Arm64()
+    val dependency = elf64Arm64().also { it[30] = 1 }
+    val icd = elf64Arm64().also { it[31] = 2 }
     val manifest = """{"file_format_version":"1.0.0","ICD":{"library_path":"lib/arm64-v8a/libvulkan_freedreno.so"}}""".toByteArray()
     val zip = archive(mapOf(
       "lib/arm64-v8a/libvulkan_freedreno.so" to icd,
@@ -78,7 +78,7 @@ class UniversalDriverArchiveInspectorTest {
       assertEquals(4, report.files.map { it.sha256 }.distinct().size)
       assertTrue(report.files.any { it.path.endsWith("driver.conf") && it.size > 0 })
       assertTrue(report.files.any { it.path.endsWith("freedreno_icd.json") })
-      assertEquals(4, report.expandedBytes.let { report.files.size }) // all four entries were streamed
+      assertEquals((icd.size + dependency.size + manifest.size + "driver-config".toByteArray().size).toLong(), report.expandedBytes)
     } finally { zip.delete() }
   }
 
