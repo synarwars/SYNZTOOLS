@@ -26,7 +26,10 @@ data class DriverMetadata(
   val supportedAbis: Set<String> = emptySet(),
   val abiLibraries: Map<String, String> = emptyMap(),
   val packageKind: DriverPackageKind = DriverPackageKind.UNKNOWN
-)
+) {
+  val canActivateWithCurrentBackend: Boolean
+    get() = driverType == DriverType.TURNIP && packageKind == DriverPackageKind.VULKAN_ICD && "arm64-v8a" in supportedAbis
+}
 
 @Serializable
 data class DriverSource(
