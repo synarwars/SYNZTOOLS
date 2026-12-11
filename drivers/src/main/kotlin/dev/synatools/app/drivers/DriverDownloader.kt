@@ -20,6 +20,7 @@ class DriverDownloader(private val context: Context) {
 
   companion object {
     private const val TAG = "SynaTools-Downloader"
+    private const val MAX_ARCHIVE_BYTES = 768L * 1024 * 1024
   }
 
   private val client = OkHttpClient()
@@ -48,6 +49,7 @@ class DriverDownloader(private val context: Context) {
       }
 
       val totalBytes = body.contentLength()
+      require(totalBytes <= 0L || totalBytes <= MAX_ARCHIVE_BYTES) { "Driver archive exceeds the 768 MiB download limit." }
       var bytesReadTotal = 0L
 
       body.byteStream().use { input ->
@@ -57,8 +59,9 @@ class DriverDownloader(private val context: Context) {
           var lastPercent = -1
 
           while (input.read(buffer).also { read = it } != -1) {
-            output.write(buffer, 0, read)
             bytesReadTotal += read
+            require(bytesReadTotal <= MAX_ARCHIVE_BYTES) { "Driver archive exceeds the 768 MiB download limit." }
+            output.write(buffer, 0, read)
 
             val percent = if (totalBytes > 0) ((bytesReadTotal * 100) / totalBytes).toInt() else 0
             if (percent != lastPercent) {
