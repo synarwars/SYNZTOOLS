@@ -51,3 +51,21 @@ These are vendor driver stacks, not interchangeable single-file Vulkan ICDs. The
 - A valid ARM64 library is not automatically compatible with all ARM64 Android devices.
 - The archives supplied do not provide a tested device matrix. Real hardware validation remains required.
 - Package metadata and filenames are claims from the package author; SynaTools should independently validate binary structure and compatibility.
+
+## SynaTools runtime backend status
+
+The driver catalog and archive inspector recognize multiple GPU families and Android ELF ABIs. Recognition is not the same as activation.
+
+| GPU / package | Detection and inspection | Runtime activation |
+|---|---|---|
+| Qualcomm Adreno + Mesa Turnip ARM64 ICD | Supported | Enabled through the existing app-local libadrenotools bridge; exact GPU compatibility must be explicit |
+| Qualcomm proprietary driver bundles | Inspected and classified as vendor stacks | Blocked; not safe to flatten into an ICD or install generically |
+| Arm Mali / Immortalis + PanVK | PanVK ICDs are classified; Mali family match is tentative pending exact model/kernel checks | Blocked until a dedicated PanVK loader/backend and device validation exist |
+| PowerVR, Samsung Xclipse, NVIDIA, Intel, SwiftShader | GPU renderer detection | Diagnostics only; no matching install backend in this build |
+| ARM32, x86 and x86_64 driver libraries | ELF architecture can be inspected and recorded | Not activatable by the current app bridge, which packages arm64-v8a native code only |
+
+The root GraphicsEnvironment carrier path is deliberately restricted to verified ARM64 Adreno Turnip ICDs. It must not be used to replace Mali, PowerVR, Xclipse, NVIDIA, Intel or Qualcomm proprietary vendor stacks.
+
+The app-local loader currently relies on libadrenotools and is an Adreno/Turnip backend. SkiaVK and SkiaGL remain configuration preferences; this code does not force Android HWUI/Skia or a target game's renderer to switch. A renderer may only be reported active after an actual runtime probe confirms it.
+
+Archive import now checks ZIP paths, duplicate entries, entry counts, expanded size, compression ratio, Vulkan ELF class and machine type. Flat Vulkan libraries can have their ABI inferred from the ELF header. These checks do not prove kernel, firmware, linker namespace, Android API or GPU-generation compatibility.
