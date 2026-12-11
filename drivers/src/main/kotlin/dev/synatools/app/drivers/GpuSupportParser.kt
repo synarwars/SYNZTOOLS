@@ -64,7 +64,7 @@ data class GpuSupport(
   val badgeLabels: List<String>
     get() {
       if (confidence == SupportConfidence.UNVERIFIED ||
-        (supportedGens.isEmpty() && tentativeGens.isEmpty())
+        (supportedGens.isEmpty() && tentativeGens.isEmpty() && supportedFamilies.isEmpty() && tentativeFamilies.isEmpty())
       ) {
         return listOf("Unverified GPU")
       }
@@ -130,7 +130,7 @@ object GpuSupportParser {
   ): DriverType {
     val combined = "$assetName $releaseName $libraryName".lowercase()
     return when {
-      libraryName.equals("vkgsl.so", ignoreCase = true) -> DriverType.QUALCOMM_BLOB
+      combined.contains("panvk") || combined.contains("panfrost") || libraryName.contains("panfrost", true) -> DriverType.PANVK\n      combined.contains("magisk") || combined.contains("kernelsu") || combined.contains("apatch") || combined.contains("recovery") || combined.contains("components") -> DriverType.VENDOR_STACK\n      libraryName.equals("vkgsl.so", ignoreCase = true)
       combined.contains("qualcomm") ||
         (combined.contains("qcom") && !combined.contains("turnip")) ||
         (combined.contains("adreno") && !combined.contains("turnip") && !combined.contains("mesa") &&
