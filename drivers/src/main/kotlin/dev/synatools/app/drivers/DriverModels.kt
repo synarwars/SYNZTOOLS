@@ -28,7 +28,7 @@ data class DriverMetadata(
   val packageKind: DriverPackageKind = DriverPackageKind.UNKNOWN
 ) {
   val canActivateWithCurrentBackend: Boolean
-    get() = driverType == DriverType.TURNIP && packageKind == DriverPackageKind.VULKAN_ICD && "arm64-v8a" in supportedAbis
+    get() = driverType == DriverType.TURNIP && packageKind == DriverPackageKind.VULKAN_ICD && "arm64-v8a" in supportedAbis && gpuSupport.confidence == SupportConfidence.EXPLICIT && (gpuSupport.supportedGens.isNotEmpty() || GpuFamily.ADRENO in gpuSupport.supportedFamilies)
 }
 
 @Serializable
