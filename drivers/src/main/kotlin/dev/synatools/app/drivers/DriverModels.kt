@@ -47,7 +47,11 @@ data class DriverConfig(
   val driverId: String = "",
   val driverTitle: String = "",
   val mode: String = "patch",
-  val carrierPackage: String = ""
+  val carrierPackage: String = "",
+  val targetGpuFamily: String = "UNKNOWN",
+  val driverType: String = "UNKNOWN",
+  val packageKind: String = "UNKNOWN",
+  val targetAbi: String = ""
 )
 
 sealed class DownloadProgress {
