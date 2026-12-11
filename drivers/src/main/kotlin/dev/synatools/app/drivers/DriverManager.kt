@@ -76,8 +76,11 @@ class DriverManager(private val context: Context) {
           }
         }
         "so" -> {
+          require(destFile.name.contains("vulkan", ignoreCase = true)) { "Standalone library is not named as a Vulkan ICD." }
+          val abi = UniversalDriverArchiveInspector.inspectStandaloneLibrary(destFile)
           libName = destFile.name
-          destFile.inputStream().use { validateArm64VulkanElf(it, destFile.name) }
+          abiLibraries[abi.androidName] = destFile.name
+          packageKind = DriverPackageKind.VULKAN_ICD
           archiveEntries += destFile.name
           nativeLibraries += destFile.name
         }
@@ -168,50 +171,67 @@ class DriverManager(private val context: Context) {
     mode: String = "patch",
     carrierPackage: String = ""
   ): String {
-    require(driver.packageKind != DriverPackageKind.ROOT_MODULE && driver.packageKind != DriverPackageKind.VENDOR_STACK) {
-      "This archive is a complete vendor/module package, not a single app-local Vulkan ICD. It must use a dedicated module backend and device-specific compatibility checks."
+    require(targetPackage.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+      "Invalid target application package name."
     }
-    require(driver.packageKind != DriverPackageKind.UNKNOWN || driver.driverType != DriverType.PANVK && driver.driverType != DriverType.VENDOR_STACK) {
-      "Unclassified package cannot be activated. Re-import and inspect its archive structure."
-    }\n    require(!(driver.localPath?.endsWith(".json", ignoreCase = true) == true && driver.nativeLibraries.isEmpty())) {
+    require(driver.driverType == DriverType.TURNIP) {
+      "${driver.driverType.label} does not have an enabled SynaTools runtime backend yet. The archive can be inspected, but activation is blocked to prevent loading an incompatible driver."
+    }
+    require(driver.packageKind != DriverPackageKind.ROOT_MODULE && driver.packageKind != DriverPackageKind.VENDOR_STACK) {
+      "This is a complete vendor/module package, not an app-local Vulkan ICD. It needs a dedicated module installer and device-specific compatibility checks."
+    }
+    require(!(driver.localPath?.endsWith(".json", ignoreCase = true) == true && driver.nativeLibraries.isEmpty())) {
       "This JSON manifest has no associated Vulkan .so library; import the matching driver archive or library."
     }
     require(!(driver.localPath?.endsWith(".so", ignoreCase = true) == true && !driver.libraryName.contains("vulkan", ignoreCase = true))) {
-      "Only a Vulkan ICD .so can be activated; this library can be inspected but is not a Vulkan ICD."
+      "Only a Vulkan ICD .so can be activated."
     }
     require(!driver.platformAbi.contains("glibc", ignoreCase = true)) {
-      "${driver.name} targets ${driver.platformAbi}, not Android/Bionic; it can be inspected but cannot be activated on Android."
+      "${driver.name} targets ${driver.platformAbi}, not Android/Bionic."
     }
-    var resolvedLibName = driver.libraryName
 
-    // Inspect meta.json from local zip file if present
-    val zipFile = driver.localPath?.let { File(it) }?.takeIf { it.exists() }
+    val gpu = GpuDetector.detect()
+    require(gpu.family == GpuFamily.ADRENO) {
+      "The current native runtime uses the Adreno/Turnip loader. Detected ${gpu.displayName}; this backend cannot safely activate on this GPU yet."
+    }
+    require(driver.gpuSupport.isCompatibleWith(gpu) == CompatibilityStatus.COMPATIBLE) {
+      "Driver compatibility is not confirmed for ${gpu.displayName}: ${driver.gpuSupport.note}"
+    }
+
+    var resolvedLibName = driver.libraryName
+    var verifiedKind = driver.packageKind
+    var verifiedAbi = driver.abiLibraries
+
+    val packageFile = driver.localPath?.let { File(it) }?.takeIf { it.exists() }
       ?: File(storageDir, driver.fileName).takeIf { it.exists() }
 
-    if (zipFile != null && zipFile.extension.equals("zip", ignoreCase = true)) {
-      try {
-        ZipFile(zipFile).use { zip ->
-          val metaEntry = zip.getEntry("meta.json")
-          val metaLibrary = metaEntry?.let { entry ->
-            val text = zip.getInputStream(entry).bufferedReader().use { it.readText() }
-            val element = Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
-            element?.get("libraryName")?.toString()?.removeSurrounding("\"")?.trim()
-          }.orEmpty()
-          val entries = zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".so", true) && it.name.substringAfterLast('/').contains("vulkan", true) }.toList()
-          val metaBaseName = metaLibrary.substringAfterLast('/')
-          val selected = entries.firstOrNull { it.name == metaLibrary && isArm64LibraryPath(it.name) }
-            ?: entries.firstOrNull { it.name.substringAfterLast('/') == metaBaseName && isArm64LibraryPath(it.name) }
-            ?: entries.sortedByDescending { if (isArm64LibraryPath(it.name)) 1 else 0 }.firstOrNull()
-            ?: throw IllegalArgumentException("Archive contains no ARM64 Vulkan ICD .so")
-          resolvedLibName = selected.name
-          zip.getInputStream(selected).use { validateArm64VulkanElf(it, selected.name) }
-        }
-      } catch (e: Exception) {
-        throw IllegalArgumentException("Could not resolve a valid ARM64 Vulkan ICD from ${zipFile.name}: ${e.message}", e)
+    if (packageFile != null && packageFile.extension.equals("zip", ignoreCase = true)) {
+      val report = UniversalDriverArchiveInspector.inspect(packageFile)
+      verifiedKind = report.kind
+      verifiedAbi = report.abiLibraries.mapKeys { it.key.androidName }
+      require(report.kind == DriverPackageKind.VULKAN_ICD) {
+        "Archive type ${report.kind} is not supported by the app-local Turnip backend."
+      }
+      resolvedLibName = report.libraryFor(AndroidDriverAbi.ARM64_V8A)
+        ?: throw IllegalArgumentException("This build contains no ARM64 Vulkan ICD. The current native bridge is arm64-v8a only.")
+    } else if (packageFile != null && packageFile.extension.equals("so", ignoreCase = true)) {
+      val abi = UniversalDriverArchiveInspector.inspectStandaloneLibrary(packageFile)
+      require(abi == AndroidDriverAbi.ARM64_V8A) {
+        "The current native bridge is arm64-v8a only; this library targets ${abi.androidName}."
+      }
+      verifiedKind = DriverPackageKind.VULKAN_ICD
+      verifiedAbi = mapOf(abi.androidName to packageFile.name)
+      resolvedLibName = packageFile.name
+    } else {
+      require(verifiedKind == DriverPackageKind.VULKAN_ICD) {
+        "Driver archive must be downloaded or imported and inspected before activation."
+      }
+      require("arm64-v8a" in verifiedAbi) {
+        "No verified ARM64 Vulkan library is available for the current native bridge."
       }
     }
 
-    resolvedLibName = resolvedLibName.replace('\\', '/')
+    resolvedLibName = resolvedLibName.replace('\\\\', '/')
     require(resolvedLibName.isNotBlank() && !resolvedLibName.startsWith('/') &&
       resolvedLibName.split('/').none { it == ".." || it == "." || it.isBlank() }) {
       "Driver metadata contains an unsafe Vulkan library path."
@@ -225,7 +245,11 @@ class DriverManager(private val context: Context) {
       driverId = driver.id,
       driverTitle = driver.name,
       mode = mode,
-      carrierPackage = carrierPackage
+      carrierPackage = carrierPackage,
+      targetGpuFamily = gpu.family.name,
+      driverType = driver.driverType.name,
+      packageKind = verifiedKind.name,
+      targetAbi = "arm64-v8a"
     )
     return json.encodeToString(config)
   }
