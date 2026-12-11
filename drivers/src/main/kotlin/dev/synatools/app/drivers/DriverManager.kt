@@ -126,7 +126,10 @@ class DriverManager(private val context: Context) {
         archiveEntries = archiveEntries.sorted(),
         nativeLibraries = nativeLibraries.sorted(),
         jsonManifests = jsonManifests.sorted(),
-        platformAbi = platformAbi
+        platformAbi = platformAbi,
+        supportedAbis = abiLibraries.keys,
+        abiLibraries = abiLibraries,
+        packageKind = packageKind
       )
       Result.success(meta)
     } catch (e: Exception) {
