@@ -379,7 +379,7 @@ fun GameDetailSheet(
           else -> "Patch & Enable Custom Driver"
         }
 
-        if (selectedDriver != null && !selectedDriver!!.canActivateWithCurrentBackend) {
+        if (selectedDriver != null && (!selectedDriver!!.canActivateWithCurrentBackend || selectedDriver!!.gpuSupport.isCompatibleWith(detectedGpu) != CompatibilityStatus.COMPATIBLE)) {
           Text(
             "This package is recognized, but no safe activation backend is available for it on this build. Only verified ARM64 Turnip ICDs on Adreno are enabled; other GPU packages remain inspectable until their vendor backend is implemented.",
             fontSize = 12.sp,
@@ -395,7 +395,7 @@ fun GameDetailSheet(
               onPatchGame(game, drv, skiaRenderer)
             }
           },
-          enabled = selectedDriver?.canActivateWithCurrentBackend == true && (!game.isDenylisted || isRootMode),
+          enabled = selectedDriver?.canActivateWithCurrentBackend == true && selectedDriver?.gpuSupport?.isCompatibleWith(detectedGpu) == CompatibilityStatus.COMPATIBLE && (!game.isDenylisted || isRootMode),
           colors = ButtonDefaults.buttonColors(containerColor = PrimaryNeon),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier
