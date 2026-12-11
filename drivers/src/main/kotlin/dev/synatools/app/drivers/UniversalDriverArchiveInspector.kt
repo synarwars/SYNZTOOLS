@@ -76,7 +76,7 @@ object UniversalDriverArchiveInspector {
         val entry = entries.nextElement()
         count++
         require(count <= MAX_ENTRIES) { "Archive contains too many entries." }
-        val normalized = entry.name.replace('\\\\', '/')
+        val normalized = entry.name.replace('\\', '/')
         require(normalized.isNotBlank() && !normalized.startsWith("/") && !Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
           "Archive contains an absolute or empty path: $normalized"
         }
