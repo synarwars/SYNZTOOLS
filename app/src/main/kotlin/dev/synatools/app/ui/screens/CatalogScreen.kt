@@ -279,7 +279,7 @@ fun DriverCatalogCard(
           )
         }
 
-        if (driver.isInstalled && driver.canActivateWithCurrentBackend) {
+        if (driver.isInstalled && driver.canActivateWithCurrentBackend && driver.gpuSupport.isCompatibleWith(detectedGpu) == CompatibilityStatus.COMPATIBLE) {
           FilledTonalButton(
             onClick = {},
             enabled = false,
