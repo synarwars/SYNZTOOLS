@@ -279,7 +279,7 @@ fun DriverCatalogCard(
           )
         }
 
-        if (driver.isInstalled) {
+        if (driver.isInstalled && driver.canActivateWithCurrentBackend) {
           FilledTonalButton(
             onClick = {},
             enabled = false,
@@ -293,6 +293,12 @@ fun DriverCatalogCard(
             Spacer(modifier = Modifier.width(4.dp))
             Text("Ready", fontSize = 12.sp)
           }
+        } else if (driver.isInstalled) {
+          AssistChip(
+            onClick = {},
+            enabled = false,
+            label = { Text("Inspected • Backend pending", fontSize = 11.sp) }
+          )
         } else if (downloadProgress != null) {
           CircularProgressIndicator(
             progress = { downloadProgress / 100f },
