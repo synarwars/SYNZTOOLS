@@ -10,7 +10,8 @@ enum class AndroidDriverAbi(val elfClass: Int, val elfMachine: Int, val androidN
   X86(1, 3, "x86")
 }
 
-@kotlinx.serialization.Serializable\nenum class DriverPackageKind { VULKAN_ICD, VENDOR_STACK, ROOT_MODULE, UNKNOWN }
+@kotlinx.serialization.Serializable
+enum class DriverPackageKind { VULKAN_ICD, VENDOR_STACK, ROOT_MODULE, UNKNOWN }
 
 data class DriverArchiveReport(
   val kind: DriverPackageKind,
