@@ -138,17 +138,18 @@ object UniversalDriverArchiveInspector {
           readElf(header.inputStream(), normalized)
         } else null
         val abi = elf?.let { inferAbiFromElf(it) }
+        val pathAbi = if (isSo) inferAbi(normalized) else null
         if (isSo) {
           require(abi != null) { "Unsupported native library ABI in $normalized (ELF class/machine mismatch)." }
+          if (pathAbi != null) {
+            require(elf!!.first == pathAbi.elfClass && elf.second == pathAbi.elfMachine) {
+              "ELF ABI mismatch for $normalized: path indicates ${pathAbi.androidName}, found ELF class=${elf.first}, machine=${elf.second}."
+            }
+          }
         }
 
         if (isVulkan) {
-          val pathAbi = inferAbi(normalized)
-          if (pathAbi != null) {
-            require(elf!!.first == pathAbi.elfClass && elf.second == pathAbi.elfMachine) {
-              "ELF ABI mismatch for $normalized: expected ${pathAbi.androidName}, found ELF class=${elf.first}, machine=${elf.second}."
-            }
-          } else {
+          if (pathAbi == null) {
             warnings += "Vulkan library ABI inferred from ELF header because no ABI directory was present: $normalized"
           }
           val resolvedAbi = pathAbi ?: abi
