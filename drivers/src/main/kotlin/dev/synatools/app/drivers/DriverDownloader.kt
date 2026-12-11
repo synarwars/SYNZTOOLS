@@ -113,6 +113,7 @@ class DriverDownloader(private val context: Context) {
         packageKind = report.kind,
         supportedAbis = report.abiLibraries.keys.map { it.androidName }.toSet(),
         abiLibraries = report.abiLibraries.mapKeys { it.key.androidName },
+        archiveEntries = report.files.map { it.path },
         nativeLibraries = report.nativeLibraries,
         jsonManifests = report.manifests
       )
