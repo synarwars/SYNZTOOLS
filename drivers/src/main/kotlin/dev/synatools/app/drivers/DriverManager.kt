@@ -16,6 +16,7 @@ class DriverManager(private val context: Context) {
 
   companion object {
     private const val TAG = "SynaTools-DrvMgr"
+    private const val MAX_IMPORT_BYTES = 768L * 1024 * 1024
   }
 
   private val storageDir get() = DriverStorage.getDriversDir(context)
@@ -29,7 +30,15 @@ class DriverManager(private val context: Context) {
       val destFile = File(storageDir, fileName)
       context.contentResolver.openInputStream(uri)?.use { input ->
         FileOutputStream(destFile).use { output ->
-          input.copyTo(output)
+          val buffer = ByteArray(64 * 1024)
+          var total = 0L
+          while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_IMPORT_BYTES) { "Driver import exceeds the 768 MiB limit." }
+            output.write(buffer, 0, count)
+          }
         }
       } ?: return@withContext Result.failure(IllegalStateException("Cannot open input stream for URI: $uri"))
 
@@ -138,6 +147,7 @@ class DriverManager(private val context: Context) {
       )
       Result.success(meta)
     } catch (e: Exception) {
+      File(storageDir, fileName).takeIf { it.exists() }?.delete()
       Result.failure(e)
     }
   }
