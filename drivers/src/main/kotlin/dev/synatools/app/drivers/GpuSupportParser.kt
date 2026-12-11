@@ -37,7 +37,15 @@ data class GpuSupport(
   val note: String = ""
 ) {
   fun isCompatibleWith(gpu: AdrenoGpu): CompatibilityStatus {
-    if (gpu.family != GpuFamily.ADRENO) {\n      if (confidence == SupportConfidence.UNVERIFIED || (supportedFamilies.isEmpty() && tentativeFamilies.isEmpty())) return CompatibilityStatus.UNVERIFIED\n      return when { gpu.family in supportedFamilies -> CompatibilityStatus.COMPATIBLE; gpu.family in tentativeFamilies -> CompatibilityStatus.TENTATIVE; else -> CompatibilityStatus.INCOMPATIBLE }\n    }\n    if (gpu.gen == AdrenoGen.UNKNOWN) return CompatibilityStatus.UNVERIFIED
+    if (gpu.family != GpuFamily.ADRENO) {
+      if (confidence == SupportConfidence.UNVERIFIED || (supportedFamilies.isEmpty() && tentativeFamilies.isEmpty())) return CompatibilityStatus.UNVERIFIED
+      return when {
+        gpu.family in supportedFamilies -> CompatibilityStatus.COMPATIBLE
+        gpu.family in tentativeFamilies -> CompatibilityStatus.TENTATIVE
+        else -> CompatibilityStatus.INCOMPATIBLE
+      }
+    }
+    if (gpu.gen == AdrenoGen.UNKNOWN) return CompatibilityStatus.UNVERIFIED
     if (confidence == SupportConfidence.UNVERIFIED ||
       (supportedGens.isEmpty() && tentativeGens.isEmpty() && supportedFamilies.isEmpty() && tentativeFamilies.isEmpty())
     ) {
@@ -162,7 +170,15 @@ object GpuSupportParser {
     sourceRepo: String = "",
     siblingAssetNames: List<String> = emptyList()
   ): GpuSupport {
-    val cleanAsset = assetName.substringBeforeLast(".zip")\n    val allText = "$assetName $releaseName $tagName $bodyText".lowercase()\n    if (allText.contains("panvk") || allText.contains("panfrost")) {\n      return GpuSupport(supportedFamilies = setOf(GpuFamily.MALI), confidence = SupportConfidence.EXPLICIT, note = "Mesa PanVK: Mali family; kernel interface and exact GPU generation still require validation")\n    }
+    val cleanAsset = assetName.substringBeforeLast(".zip")
+    val allText = "$assetName $releaseName $tagName $bodyText".lowercase()
+    if (allText.contains("panvk") || allText.contains("panfrost")) {
+      return GpuSupport(
+        supportedFamilies = setOf(GpuFamily.MALI),
+        confidence = SupportConfidence.EXPLICIT,
+        note = "Mesa PanVK: Mali family; kernel interface and exact GPU generation still require validation"
+      )
+    }
 
     // 1. Check narrow model-specific asset filenames first
     if (SPECIFIC_710_720_REGEX.containsMatchIn(cleanAsset)) {
