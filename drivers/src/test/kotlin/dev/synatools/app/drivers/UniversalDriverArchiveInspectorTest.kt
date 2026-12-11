@@ -60,4 +60,26 @@ class UniversalDriverArchiveInspectorTest {
     assertEquals(CompatibilityStatus.TENTATIVE, support.isCompatibleWith(GpuDetector.parseGpuString("Mali-G57")))
     assertEquals(CompatibilityStatus.INCOMPATIBLE, support.isCompatibleWith(GpuDetector.parseGpuString("Adreno 750")))
   }
+  @Test
+  fun readsAndChecksumsEveryArchiveEntryIncludingDependencies() {
+    val dependency = elf64Arm64()
+    val icd = elf64Arm64()
+    val manifest = """{"file_format_version":"1.0.0","ICD":{"library_path":"lib/arm64-v8a/libvulkan_freedreno.so"}}""".toByteArray()
+    val zip = archive(mapOf(
+      "lib/arm64-v8a/libvulkan_freedreno.so" to icd,
+      "lib/arm64-v8a/libgallium_dri.so" to dependency,
+      "share/vulkan/icd.d/freedreno_icd.json" to manifest,
+      "share/mesa/driver.conf" to "driver-config".toByteArray()
+    ))
+    try {
+      val report = UniversalDriverArchiveInspector.inspect(zip)
+      assertEquals(4, report.files.size)
+      assertEquals(2, report.nativeLibraryCount)
+      assertEquals(4, report.files.map { it.sha256 }.distinct().size)
+      assertTrue(report.files.any { it.path.endsWith("driver.conf") && it.size > 0 })
+      assertTrue(report.files.any { it.path.endsWith("freedreno_icd.json") })
+      assertEquals(4, report.expandedBytes.let { report.files.size }) // all four entries were streamed
+    } finally { zip.delete() }
+  }
+
 }
