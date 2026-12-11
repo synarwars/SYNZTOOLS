@@ -91,16 +91,17 @@ object UniversalDriverArchiveInspector {
         if (base.endsWith(".so")) libraries += normalized
 
         if (base.contains("vulkan") || base == "vkgsl.so") {
-          val abi = inferAbi(normalized)
-          if (abi != null) {
-            val info = zip.getInputStream(entry).use { readElf(it, normalized) }
-            require(info.first == abi.elfClass && info.second == abi.elfMachine) {
-              "ELF ABI mismatch for $normalized: expected ${abi.androidName}, found ELF class=${info.first}, machine=${info.second}."
+          val info = zip.getInputStream(entry).use { readElf(it, normalized) }
+          val pathAbi = inferAbi(normalized)
+          val abi = pathAbi ?: inferAbiFromElf(info)
+          if (pathAbi != null) {
+            require(info.first == pathAbi.elfClass && info.second == pathAbi.elfMachine) {
+              "ELF ABI mismatch for $normalized: expected ${pathAbi.androidName}, found ELF class=${info.first}, machine=${info.second}."
             }
-            if (abi !in abiLibraries) abiLibraries[abi] = normalized
           } else {
-            warnings += "Vulkan library has no recognized ABI directory: $normalized"
+            warnings += "Vulkan library ABI inferred from ELF header because no ABI directory was present: $normalized"
           }
+          if (abi != null && abi !in abiLibraries) abiLibraries[abi] = normalized
         }
       }
     }
@@ -131,6 +132,9 @@ object UniversalDriverArchiveInspector {
     }
   }
 
+  private fun inferAbiFromElf(info: Pair<Int, Int>): AndroidDriverAbi? =
+    AndroidDriverAbi.values().firstOrNull { it.elfClass == info.first && it.elfMachine == info.second }
+
   private fun readElf(input: InputStream, source: String): Pair<Int, Int> {
     val h = ByteArray(20)
     var offset = 0
@@ -142,7 +146,9 @@ object UniversalDriverArchiveInspector {
     require(h[0] == 0x7f.toByte() && h[1] == 'E'.code.toByte() && h[2] == 'L'.code.toByte() && h[3] == 'F'.code.toByte()) {
       "$source is not an ELF shared library."
     }
+    require((h[4].toInt() and 0xff) in 1..2) { "Unsupported ELF class in $source." }
     val endian = h[5].toInt() and 0xff
+    require(endian == 1 || endian == 2) { "Unsupported ELF byte order in $source." }
     val machine = if (endian == 2) {
       ((h[18].toInt() and 0xff) shl 8) or (h[19].toInt() and 0xff)
     } else {
