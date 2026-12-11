@@ -64,3 +64,9 @@ val verifyPatcherPayload by tasks.registering {
 tasks.named("preBuild") {
   dependsOn(verifyPatcherPayload)
 }
+
+// ApkPatcherTest consumes the vkprobe APK as an integration-test fixture.
+// Build that fixture before running the patcher module's test lifecycle task.
+tasks.matching { it.name == "test" }.configureEach {
+  dependsOn(":spike:vkprobe:assembleDebug")
+}
