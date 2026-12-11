@@ -185,7 +185,7 @@ public class TurnipAppComponentFactory extends AppComponentFactory {
         while (entries.hasMoreElements()) {
           ZipEntry entry = entries.nextElement();
           String rawName = entry.getName();
-          String name = rawName == null ? "" : rawName.replace('\\\\', '/');
+          String name = rawName == null ? "" : rawName.replace('\\', '/');
           if (name.isEmpty() || name.startsWith("/") || name.matches("^[A-Za-z]:.*")) {
             throw new IOException("Unsafe absolute/empty driver path: " + rawName);
           }
