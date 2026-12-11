@@ -34,6 +34,13 @@ object UniversalDriverArchiveInspector {
   private const val MAX_TOTAL_BYTES = 768L * 1024 * 1024
   private const val MAX_COMPRESSION_RATIO = 250L
 
+  fun inspectStandaloneLibrary(file: java.io.File): AndroidDriverAbi {
+    require(file.isFile && file.length() >= 20L) { "Native library is missing or truncated." }
+    val info = file.inputStream().use { readElf(it, file.name) }
+    return AndroidDriverAbi.values().firstOrNull { it.elfClass == info.first && it.elfMachine == info.second }
+      ?: throw IllegalArgumentException("Unsupported ELF ABI: class=${info.first}, machine=${info.second}.")
+  }
+
   fun inspect(zipFile: java.io.File): DriverArchiveReport {
     require(zipFile.isFile && zipFile.length() > 0L) { "Driver archive is empty or missing." }
     val libraries = mutableListOf<String>()
