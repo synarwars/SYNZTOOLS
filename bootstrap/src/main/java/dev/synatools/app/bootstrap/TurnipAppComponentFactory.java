@@ -295,6 +295,9 @@ public class TurnipAppComponentFactory extends AppComponentFactory {
       for (File file : files) {
         try {
           File out = new File(targetDir, file.getName());
+          // The full archive extraction is authoritative. Never flatten a same-named
+          // top-level library over the ABI-preserving package tree.
+          if (out.exists()) continue;
           try (InputStream in = new java.io.FileInputStream(file); FileOutputStream output = new FileOutputStream(out)) {
             byte[] buffer = new byte[8192]; int count;
             while ((count = in.read(buffer)) != -1) output.write(buffer, 0, count);
