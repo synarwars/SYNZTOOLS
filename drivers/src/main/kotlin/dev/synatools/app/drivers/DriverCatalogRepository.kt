@@ -148,8 +148,17 @@ class DriverCatalogRepository(private val context: Context) {
     // ALWAYS include all locally installed/downloaded drivers from storageDir
     val localInstalled = getInstalledDrivers()
     for (local in localInstalled) {
-      if (distinctDrivers.none { it.fileName.equals(local.fileName, ignoreCase = true) }) {
+      val existingIndex = distinctDrivers.indexOfFirst { it.fileName.equals(local.fileName, ignoreCase = true) }
+      if (existingIndex < 0) {
         distinctDrivers.add(local)
+      } else {
+        val remote = distinctDrivers[existingIndex]
+        distinctDrivers[existingIndex] = local.copy(
+          downloadUrl = remote.downloadUrl,
+          sourceRepo = remote.sourceRepo,
+          releaseDate = remote.releaseDate,
+          author = remote.author.ifBlank { local.author }
+        )
       }
     }
 
