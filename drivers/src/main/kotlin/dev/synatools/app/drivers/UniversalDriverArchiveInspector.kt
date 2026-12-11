@@ -60,6 +60,7 @@ object UniversalDriverArchiveInspector {
     val libraries = mutableListOf<String>()
     val manifests = mutableListOf<String>()
     val abiLibraries = linkedMapOf<AndroidDriverAbi, String>()
+    val vulkanLibrariesPerAbi = linkedMapOf<AndroidDriverAbi, Int>()
     val warnings = mutableListOf<String>()
     val fileRecords = mutableListOf<DriverFileRecord>()
     var totalExpanded = 0L
@@ -151,7 +152,10 @@ object UniversalDriverArchiveInspector {
             warnings += "Vulkan library ABI inferred from ELF header because no ABI directory was present: $normalized"
           }
           val resolvedAbi = pathAbi ?: abi
-          if (resolvedAbi != null && resolvedAbi !in abiLibraries) abiLibraries[resolvedAbi] = normalized
+          if (resolvedAbi != null) {
+            vulkanLibrariesPerAbi[resolvedAbi] = (vulkanLibrariesPerAbi[resolvedAbi] ?: 0) + 1
+            if (resolvedAbi !in abiLibraries) abiLibraries[resolvedAbi] = normalized
+          }
         }
 
         fileRecords += DriverFileRecord(
@@ -167,9 +171,12 @@ object UniversalDriverArchiveInspector {
 
     val kind = when {
       hasModuleProp || hasInstaller -> DriverPackageKind.ROOT_MODULE
-      hasEgl || hasFirmware || (libraries.count { it.substringAfterLast('/').contains("vulkan", true) } > 1) -> DriverPackageKind.VENDOR_STACK
+      hasEgl || hasFirmware || vulkanLibrariesPerAbi.values.any { it > 1 } -> DriverPackageKind.VENDOR_STACK
       abiLibraries.isNotEmpty() -> DriverPackageKind.VULKAN_ICD
       else -> DriverPackageKind.UNKNOWN
+    }
+    if (abiLibraries.size > 1) {
+      warnings += "Multi-ABI driver package detected: all ABI variants were inspected; activation must select the device ABI without discarding companion files."
     }
     if (kind == DriverPackageKind.VENDOR_STACK) {
       warnings += "Complete vendor stack detected: preserve and validate the entire directory tree; do not flatten it into one Vulkan ICD."
