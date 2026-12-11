@@ -89,6 +89,8 @@ data class GpuSupport(
           }
         }
       }
+      supportedFamilies.forEach { labels.add(it.label) }
+      tentativeFamilies.forEach { labels.add("${it.label} (?)") }
       return labels
     }
 }
@@ -136,18 +138,19 @@ object GpuSupportParser {
     bodyText: String,
     libraryName: String = ""
   ): DriverType {
-    val combined = "$assetName $releaseName $libraryName".lowercase()
+    val combined = "$assetName $releaseName $bodyText $libraryName".lowercase()
     return when {
-      combined.contains("panvk") || combined.contains("panfrost") || libraryName.contains("panfrost", true) -> DriverType.PANVK\n      combined.contains("magisk") || combined.contains("kernelsu") || combined.contains("apatch") || combined.contains("recovery") || combined.contains("components") -> DriverType.VENDOR_STACK\n      libraryName.equals("vkgsl.so", ignoreCase = true)
+      combined.contains("panvk") || combined.contains("panfrost") || libraryName.contains("panfrost", true) -> DriverType.PANVK
+      combined.contains("magisk") || combined.contains("kernelsu") || combined.contains("apatch") || combined.contains("recovery") || combined.contains("components") -> DriverType.VENDOR_STACK
+      libraryName.equals("vkgsl.so", ignoreCase = true) -> DriverType.QUALCOMM_BLOB
       combined.contains("qualcomm") ||
         (combined.contains("qcom") && !combined.contains("turnip")) ||
         (combined.contains("adreno") && !combined.contains("turnip") && !combined.contains("mesa") &&
           Regex("""v?\d{3}(\.\d+)?""").containsMatchIn(assetName.lowercase())) -> DriverType.QUALCOMM_BLOB
       combined.contains("turnip") || combined.contains("mesa") || combined.contains("freedreno") ||
         libraryName.contains("freedreno", ignoreCase = true) -> DriverType.TURNIP
-      bodyText.contains("turnip", ignoreCase = true) || bodyText.contains("mesa", ignoreCase = true) -> DriverType.TURNIP
-      bodyText.contains("qualcomm", ignoreCase = true) -> DriverType.QUALCOMM_BLOB
-      else -> DriverType.TURNIP
+      libraryName.contains("vulkan", ignoreCase = true) -> DriverType.GENERIC_VULKAN
+      else -> DriverType.UNKNOWN
     }
   }
 
