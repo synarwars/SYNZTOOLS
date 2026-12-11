@@ -177,8 +177,8 @@ object GpuSupportParser {
     val allText = "$assetName $releaseName $tagName $bodyText".lowercase()
     if (allText.contains("panvk") || allText.contains("panfrost")) {
       return GpuSupport(
-        supportedFamilies = setOf(GpuFamily.MALI),
-        confidence = SupportConfidence.EXPLICIT,
+        tentativeFamilies = setOf(GpuFamily.MALI),
+        confidence = SupportConfidence.TENTATIVE,
         note = "Mesa PanVK: Mali family; kernel interface and exact GPU generation still require validation"
       )
     }
