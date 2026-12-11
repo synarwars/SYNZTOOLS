@@ -57,7 +57,7 @@ class UniversalDriverArchiveInspectorTest {
     val type = GpuSupportParser.inferDriverType("panvk_faux123.zip", "PanVK", "", "libvulkan_panfrost.so")
     val support = GpuSupportParser.parse("panvk_faux123.zip", "Mesa PanVK", bodyText = "Mali-G57")
     assertEquals(DriverType.PANVK, type)
-    assertEquals(CompatibilityStatus.COMPATIBLE, support.isCompatibleWith(GpuDetector.parseGpuString("Mali-G57")))
+    assertEquals(CompatibilityStatus.TENTATIVE, support.isCompatibleWith(GpuDetector.parseGpuString("Mali-G57")))
     assertEquals(CompatibilityStatus.INCOMPATIBLE, support.isCompatibleWith(GpuDetector.parseGpuString("Adreno 750")))
   }
 }
