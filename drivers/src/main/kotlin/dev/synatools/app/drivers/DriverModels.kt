@@ -16,13 +16,16 @@ data class DriverMetadata(
   val sourceRepo: String = "",
   val releaseDate: String = "",
   val gpuSupport: GpuSupport = GpuSupport(),
-  val driverType: DriverType = DriverType.TURNIP,
+  val driverType: DriverType = DriverType.UNKNOWN,
   var isInstalled: Boolean = false,
   var localPath: String? = null,
   val archiveEntries: List<String> = emptyList(),
   val nativeLibraries: List<String> = emptyList(),
   val jsonManifests: List<String> = emptyList(),
-  val platformAbi: String = "android-bionic"
+  val platformAbi: String = "android-bionic",
+  val supportedAbis: Set<String> = emptySet(),
+  val abiLibraries: Map<String, String> = emptyMap(),
+  val packageKind: DriverPackageKind = DriverPackageKind.UNKNOWN
 )
 
 @Serializable
