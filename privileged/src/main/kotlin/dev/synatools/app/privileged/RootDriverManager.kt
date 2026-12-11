@@ -239,6 +239,20 @@ class RootDriverManager(
     libraryNameHint: String,
     configJson: String,
   ): Result<CarrierInfo> = withContext(Dispatchers.IO) {
+    if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+      return@withContext Result.failure(IllegalArgumentException("Invalid target application package name."))
+    }
+    val config = try { JSONObject(configJson) } catch (e: Exception) {
+      return@withContext Result.failure(IllegalArgumentException("Invalid driver configuration JSON.", e))
+    }
+    if (config.optString("targetGpuFamily") != "ADRENO" ||
+      config.optString("driverType") != "TURNIP" ||
+      config.optString("packageKind") != "VULKAN_ICD" ||
+      config.optString("targetAbi") != "arm64-v8a") {
+      return@withContext Result.failure(IllegalArgumentException(
+        "Root GraphicsEnvironment backend is restricted to verified ARM64 Adreno Turnip ICD packages."
+      ))
+    }
     val carrier = resolveCarrierPackage().getOrElse { return@withContext Result.failure(it) }
 
     // 1. Extract the .so from the AdrenoTools / Turnip .zip into shared staging or world-readable cache
@@ -402,6 +416,9 @@ class RootDriverManager(
    * when no other target packages remain opted in.
    */
   suspend fun removeRootDriver(packageName: String): Result<Unit> = withContext(Dispatchers.IO) {
+    if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+      return@withContext Result.failure(IllegalArgumentException("Invalid target application package name."))
+    }
     val carrier = resolveCarrierPackage().getOrNull()
     val carrierLibDir = carrier?.libArm64Dir ?: ""
 
