@@ -10,6 +10,7 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.zip.ZipFile
 import java.util.concurrent.TimeUnit
 
 class DriverCatalogRepository(private val context: Context) {
