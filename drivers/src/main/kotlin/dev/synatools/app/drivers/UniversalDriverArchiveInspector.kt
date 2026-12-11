@@ -1,6 +1,7 @@
 package dev.synatools.app.drivers
 
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 enum class AndroidDriverAbi(val elfClass: Int, val elfMachine: Int, val androidName: String) {
@@ -13,20 +14,33 @@ enum class AndroidDriverAbi(val elfClass: Int, val elfMachine: Int, val androidN
 @kotlinx.serialization.Serializable
 enum class DriverPackageKind { VULKAN_ICD, VENDOR_STACK, ROOT_MODULE, UNKNOWN }
 
+data class DriverFileRecord(
+  val path: String,
+  val size: Long,
+  val sha256: String,
+  val abi: String? = null,
+  val isNativeLibrary: Boolean = false,
+  val isVulkanIcd: Boolean = false
+)
+
 data class DriverArchiveReport(
   val kind: DriverPackageKind,
   val abiLibraries: Map<AndroidDriverAbi, String>,
   val nativeLibraries: List<String>,
   val manifests: List<String>,
   val hasFirmware: Boolean,
-  val warnings: List<String>
+  val warnings: List<String>,
+  val files: List<DriverFileRecord>,
+  val expandedBytes: Long
 ) {
   fun libraryFor(abi: AndroidDriverAbi): String? = abiLibraries[abi]
+  val nativeLibraryCount: Int get() = files.count { it.isNativeLibrary }
 }
 
 /**
- * Inspects archive structure and ELF headers without extracting or executing archive contents.
- * This does not certify kernel, firmware, linker-namespace or GPU-family compatibility.
+ * Reads every regular file in an archive to EOF, verifying ZIP CRC while computing SHA-256.
+ * ELF headers are checked for every .so, not just the Vulkan entrypoint. This is inspection,
+ * not proof of runtime compatibility with a GPU, kernel, firmware, or Android linker namespace.
  */
 object UniversalDriverArchiveInspector {
   private const val MAX_ENTRIES = 8192
@@ -47,6 +61,7 @@ object UniversalDriverArchiveInspector {
     val manifests = mutableListOf<String>()
     val abiLibraries = linkedMapOf<AndroidDriverAbi, String>()
     val warnings = mutableListOf<String>()
+    val fileRecords = mutableListOf<DriverFileRecord>()
     var totalExpanded = 0L
     var hasFirmware = false
     var hasModuleProp = false
@@ -61,26 +76,26 @@ object UniversalDriverArchiveInspector {
         val entry = entries.nextElement()
         count++
         require(count <= MAX_ENTRIES) { "Archive contains too many entries." }
-        val normalized = entry.name.replace('\\', '/')
-        require(!normalized.startsWith("/") && !Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
-          "Archive contains an absolute path: $normalized"
+        val normalized = entry.name.replace('\\\\', '/')
+        require(normalized.isNotBlank() && !normalized.startsWith("/") && !Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
+          "Archive contains an absolute or empty path: $normalized"
         }
-        require(normalized.split('/').none { it == ".." || it == "." }) {
+        require(normalized.split('/').none { it == ".." || it == "." || it.isBlank() }) {
           "Archive contains a path traversal entry: $normalized"
         }
         require(seen.add(normalized)) { "Archive contains duplicate entry: $normalized" }
         if (entry.isDirectory) continue
-        val size = entry.size
-        if (size >= 0L) {
-          require(size <= MAX_ENTRY_BYTES) { "Archive entry is too large: $normalized" }
-          totalExpanded += size
-          require(totalExpanded <= MAX_TOTAL_BYTES) { "Archive expands beyond the safety limit." }
+
+        val declaredSize = entry.size
+        if (declaredSize >= 0L) {
+          require(declaredSize <= MAX_ENTRY_BYTES) { "Archive entry is too large: $normalized" }
           if (entry.compressedSize > 0L) {
-            require(size / entry.compressedSize.coerceAtLeast(1L) <= MAX_COMPRESSION_RATIO) {
+            require(declaredSize / entry.compressedSize.coerceAtLeast(1L) <= MAX_COMPRESSION_RATIO) {
               "Archive entry has a suspicious compression ratio: $normalized"
             }
           }
         }
+
         val lower = normalized.lowercase()
         val base = lower.substringAfterLast('/')
         if (base == "module.prop") hasModuleProp = true
@@ -88,21 +103,65 @@ object UniversalDriverArchiveInspector {
         if (base == "firmware" || "/firmware/" in lower || lower.endsWith(".fw")) hasFirmware = true
         if (base == "libegl.so" || base.startsWith("libegl_")) hasEgl = true
         if (lower.endsWith(".json")) manifests += normalized
-        if (base.endsWith(".so")) libraries += normalized
+        val isSo = lower.endsWith(".so")
+        if (isSo) libraries += normalized
+        val isVulkan = isSo && (base.contains("vulkan") || base == "vkgsl.so")
 
-        if (base.contains("vulkan") || base == "vkgsl.so") {
-          val info = zip.getInputStream(entry).use { readElf(it, normalized) }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val header = ByteArray(20)
+        var headerBytes = 0
+        var actualSize = 0L
+        zip.getInputStream(entry).use { input ->
+          val buffer = ByteArray(64 * 1024)
+          while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            actualSize += read
+            require(actualSize <= MAX_ENTRY_BYTES) { "Archive entry expands beyond the safety limit: $normalized" }
+            totalExpanded += read
+            require(totalExpanded <= MAX_TOTAL_BYTES) { "Archive expands beyond the 768 MiB safety limit." }
+            digest.update(buffer, 0, read)
+            if (isSo && headerBytes < header.size) {
+              val copy = minOf(read, header.size - headerBytes)
+              System.arraycopy(buffer, 0, header, headerBytes, copy)
+              headerBytes += copy
+            }
+          }
+        }
+        require(declaredSize < 0L || actualSize == declaredSize) {
+          "Archive entry size mismatch for $normalized: declared=$declaredSize, read=$actualSize"
+        }
+
+        val elf = if (isSo) {
+          require(headerBytes == header.size) { "Native library is truncated: $normalized" }
+          readElf(header.inputStream(), normalized)
+        } else null
+        val abi = elf?.let { inferAbiFromElf(it) }
+        if (isSo) {
+          require(abi != null) { "Unsupported native library ABI in $normalized (ELF class/machine mismatch)." }
+        }
+
+        if (isVulkan) {
           val pathAbi = inferAbi(normalized)
-          val abi = pathAbi ?: inferAbiFromElf(info)
           if (pathAbi != null) {
-            require(info.first == pathAbi.elfClass && info.second == pathAbi.elfMachine) {
-              "ELF ABI mismatch for $normalized: expected ${pathAbi.androidName}, found ELF class=${info.first}, machine=${info.second}."
+            require(elf!!.first == pathAbi.elfClass && elf.second == pathAbi.elfMachine) {
+              "ELF ABI mismatch for $normalized: expected ${pathAbi.androidName}, found ELF class=${elf.first}, machine=${elf.second}."
             }
           } else {
             warnings += "Vulkan library ABI inferred from ELF header because no ABI directory was present: $normalized"
           }
-          if (abi != null && abi !in abiLibraries) abiLibraries[abi] = normalized
+          val resolvedAbi = pathAbi ?: abi
+          if (resolvedAbi != null && resolvedAbi !in abiLibraries) abiLibraries[resolvedAbi] = normalized
         }
+
+        fileRecords += DriverFileRecord(
+          path = normalized,
+          size = actualSize,
+          sha256 = digest.digest().joinToString("") { "%02x".format(it) },
+          abi = abi?.androidName,
+          isNativeLibrary = isSo,
+          isVulkanIcd = isVulkan
+        )
       }
     }
 
@@ -113,12 +172,15 @@ object UniversalDriverArchiveInspector {
       else -> DriverPackageKind.UNKNOWN
     }
     if (kind == DriverPackageKind.VENDOR_STACK) {
-      warnings += "This is a complete vendor stack; do not flatten it into one Vulkan ICD."
+      warnings += "Complete vendor stack detected: preserve and validate the entire directory tree; do not flatten it into one Vulkan ICD."
     }
     if (kind == DriverPackageKind.ROOT_MODULE) {
       warnings += "Module archive requires a compatible Magisk/KernelSU/APatch installer and device-specific review."
     }
-    return DriverArchiveReport(kind, abiLibraries, libraries.sorted(), manifests.sorted(), hasFirmware, warnings.distinct())
+    return DriverArchiveReport(
+      kind, abiLibraries, libraries.sorted(), manifests.sorted(), hasFirmware,
+      warnings.distinct(), fileRecords.sortedBy { it.path }, totalExpanded
+    )
   }
 
   private fun inferAbi(path: String): AndroidDriverAbi? {
