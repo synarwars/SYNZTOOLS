@@ -66,7 +66,7 @@ tasks.named("preBuild") {
 }
 
 // ApkPatcherTest consumes the vkprobe APK as an integration-test fixture.
-// Build that fixture before running the patcher module's test lifecycle task.
-tasks.matching { it.name == "test" }.configureEach {
+// Android's concrete test task is testDebugUnitTest (not the lifecycle "test" task).
+tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
   dependsOn(":spike:vkprobe:assembleDebug")
 }
