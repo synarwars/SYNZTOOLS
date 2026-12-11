@@ -503,6 +503,33 @@ fun GameDetailSheet(
                 color = TextSecondary
               )
             }
+
+            val packageDetailsDriver = selectedDriver ?: activeDriver
+            if (packageDetailsDriver != null && packageDetailsDriver.archiveEntries.isNotEmpty()) {
+              HorizontalDivider(color = SurfaceDark, modifier = Modifier.padding(vertical = 8.dp))
+              Text(
+                text = "Full package contents • ${packageDetailsDriver.archiveEntries.size} files • ${packageDetailsDriver.nativeLibraries.size} native libraries • ${packageDetailsDriver.jsonManifests.size} JSON manifests",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PrimaryNeon
+              )
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .heightIn(max = 180.dp)
+                  .verticalScroll(rememberScrollState())
+              ) {
+                packageDetailsDriver.archiveEntries.forEach { entry ->
+                  Text(
+                    text = entry,
+                    fontSize = 10.sp,
+                    color = TextSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                  )
+                }
+              }
+            }
           }
         }
         Spacer(modifier = Modifier.height(16.dp))
