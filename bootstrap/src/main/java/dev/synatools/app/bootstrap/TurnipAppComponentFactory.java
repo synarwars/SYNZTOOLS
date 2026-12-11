@@ -158,53 +158,128 @@ public class TurnipAppComponentFactory extends AppComponentFactory {
     };
 
     for (File zipFile : candidateZips) {
-      Log.i(TAG, "Evaluating staged driver zip candidate: " + zipFile.getAbsolutePath() + " (exists=" + zipFile.exists() + ", canRead=" + zipFile.canRead() + ")");
-      if (zipFile.exists() && zipFile.canRead()) {
-        if (!targetDir.exists()) {
-          targetDir.mkdirs();
-        }
-        File stampFile = new File(targetDir, ".unpacked_stamp");
-        if (stampFile.exists() && stampFile.lastModified() >= zipFile.lastModified()) {
-          Log.i(TAG, "Driver in " + targetDir.getAbsolutePath() + " is already up-to-date with " + zipFile.getAbsolutePath());
-          return; // Already up-to-date
+      Log.i(TAG, "Evaluating complete driver bundle: " + zipFile.getAbsolutePath()
+          + " (exists=" + zipFile.exists() + ", canRead=" + zipFile.canRead() + ")");
+      if (!zipFile.isFile() || !zipFile.canRead()) continue;
+
+      File parent = targetDir.getParentFile();
+      if (parent == null && !targetDir.mkdirs()) {
+        Log.e(TAG, "Cannot create driver package parent: " + targetDir);
+        continue;
+      }
+      if (parent == null) parent = targetDir.getParentFile();
+      File stagingDir = new File(parent, targetDir.getName() + ".staging");
+      File previousDir = new File(parent, targetDir.getName() + ".previous");
+      deleteRecursively(stagingDir);
+      if (!stagingDir.mkdirs() && !stagingDir.isDirectory()) {
+        Log.e(TAG, "Cannot create driver staging directory: " + stagingDir);
+        continue;
+      }
+
+      int extractedFiles = 0;
+      long expandedBytes = 0L;
+      try (ZipFile zip = new ZipFile(zipFile)) {
+        Enumeration<? extends ZipEntry> entries = zip.entries();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        byte[] buffer = new byte[64 * 1024];
+        while (entries.hasMoreElements()) {
+          ZipEntry entry = entries.nextElement();
+          String rawName = entry.getName();
+          String name = rawName == null ? "" : rawName.replace('\\\\', '/');
+          if (name.isEmpty() || name.startsWith("/") || name.matches("^[A-Za-z]:.*")) {
+            throw new IOException("Unsafe absolute/empty driver path: " + rawName);
+          }
+          String[] parts = name.split("/");
+          for (String part : parts) {
+            if ("..".equals(part) || ".".equals(part) || part.isEmpty()) {
+              if (!(entry.isDirectory() && part.isEmpty() && name.endsWith("/"))) {
+                throw new IOException("Unsafe driver archive path: " + rawName);
+              }
+            }
+          }
+          String normalized = name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
+          if (!seen.add(normalized)) throw new IOException("Duplicate driver archive entry: " + normalized);
+          if (seen.size() > 8192) throw new IOException("Driver archive contains too many entries.");
+          if (entry.isDirectory()) continue;
+
+          if (entry.getSize() > 256L * 1024 * 1024) {
+            throw new IOException("Driver entry exceeds 256 MiB: " + normalized);
+          }
+          if (entry.getSize() >= 0 && entry.getCompressedSize() > 0
+              && entry.getSize() / Math.max(1L, entry.getCompressedSize()) > 250L) {
+            throw new IOException("Suspicious compression ratio in driver entry: " + normalized);
+          }
+
+          File outFile = new File(stagingDir, normalized);
+          String stagingRoot = stagingDir.getCanonicalPath() + File.separator;
+          String canonicalOut = outFile.getCanonicalPath();
+          if (!canonicalOut.startsWith(stagingRoot)) {
+            throw new IOException("Driver entry escapes staging directory: " + normalized);
+          }
+          File outParent = outFile.getParentFile();
+          if (outParent != null && !outParent.exists() && !outParent.mkdirs()) {
+            throw new IOException("Cannot create driver directory: " + outParent);
+          }
+
+          long entryBytes = 0L;
+          try (InputStream in = zip.getInputStream(entry);
+               FileOutputStream out = new FileOutputStream(outFile)) {
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+              entryBytes += read;
+              expandedBytes += read;
+              if (entryBytes > 256L * 1024 * 1024 || expandedBytes > 768L * 1024 * 1024) {
+                throw new IOException("Driver archive expands beyond configured safety limits.");
+              }
+              out.write(buffer, 0, read);
+            }
+          }
+          if (entry.getSize() >= 0 && entryBytes != entry.getSize()) {
+            throw new IOException("Driver entry size mismatch: " + normalized);
+          }
+          outFile.setReadable(true, false);
+          if (outFile.getName().toLowerCase().endsWith(".so")) {
+            outFile.setExecutable(true, false);
+          }
+          extractedFiles++;
         }
 
-        Log.i(TAG, "Unpacking driver zip: " + zipFile.getAbsolutePath() + " into " + targetDir.getAbsolutePath());
-        try (ZipFile zip = new ZipFile(zipFile)) {
-          Enumeration<? extends ZipEntry> entries = zip.entries();
-          byte[] buf = new byte[8192];
-          while (entries.hasMoreElements()) {
-            ZipEntry entry = entries.nextElement();
-            if (entry.isDirectory()) continue;
-            String name = entry.getName().replace('\\', '/');
-            File outFile = new File(targetDir, name);
-            String targetRoot = targetDir.getCanonicalPath() + File.separator;
-            String canonicalOut = outFile.getCanonicalPath();
-            if (!canonicalOut.startsWith(targetRoot)) {
-              Log.w(TAG, "Skipping archive entry outside driver directory: " + name);
-              continue;
-            }
-            File parent = outFile.getParentFile();
-            if (parent != null && !parent.exists() && !parent.mkdirs()) {
-              throw new IOException("Cannot create driver directory: " + parent);
-            }
-            try (InputStream in = zip.getInputStream(entry);
-                 FileOutputStream out = new FileOutputStream(outFile)) {
-              int r;
-              while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
-            }
-            outFile.setReadable(true, false);
-            if (outFile.getName().endsWith(".so")) outFile.setExecutable(true, false);
-          }
-          try (FileOutputStream fos = new FileOutputStream(stampFile)) {
-            fos.write("ok".getBytes());
-          }
-          Log.i(TAG, "Driver package unpacked successfully into " + targetDir.getAbsolutePath());
-          return;
-        } catch (Throwable t) {
-          Log.e(TAG, "Failed unpacking driver zip " + zipFile.getAbsolutePath() + ": " + t.getMessage(), t);
+        // Replace the old package only after every file has been read and verified by ZipFile CRC.
+        deleteRecursively(previousDir);
+        if (targetDir.exists() && !targetDir.renameTo(previousDir)) {
+          throw new IOException("Cannot move previous driver directory out of the way.");
         }
+        if (!stagingDir.renameTo(targetDir)) {
+          if (previousDir.exists()) previousDir.renameTo(targetDir);
+          throw new IOException("Cannot atomically activate extracted driver directory.");
+        }
+        deleteRecursively(previousDir);
+        File stampFile = new File(targetDir, ".unpacked_stamp");
+        try (FileOutputStream fos = new FileOutputStream(stampFile)) {
+          fos.write(("files=" + extractedFiles + ";bytes=" + expandedBytes).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        Log.i(TAG, "Complete driver package extracted: files=" + extractedFiles
+            + ", expandedBytes=" + expandedBytes + ", path=" + targetDir.getAbsolutePath());
+        return;
+      } catch (Throwable t) {
+        deleteRecursively(stagingDir);
+        if (previousDir.exists() && !targetDir.exists()) previousDir.renameTo(targetDir);
+        Log.e(TAG, "Rejected incomplete/unsafe driver package " + zipFile.getAbsolutePath()
+            + ": " + t.getMessage(), t);
       }
+    }
+  }
+
+  private static void deleteRecursively(File file) {
+    if (file == null || !file.exists()) return;
+    if (file.isDirectory()) {
+      File[] children = file.listFiles();
+      if (children != null) {
+        for (File child : children) deleteRecursively(child);
+      }
+    }
+    if (!file.delete()) {
+      Log.w(TAG, "Could not remove stale driver file: " + file.getAbsolutePath());
     }
   }
 
