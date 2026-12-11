@@ -41,6 +41,7 @@ import dev.synatools.app.ui.screens.CatalogScreen
 import dev.synatools.app.ui.screens.DiagnosticsScreen
 import dev.synatools.app.ui.screens.GameDetailSheet
 import dev.synatools.app.ui.screens.GamesScreen
+import dev.synatools.app.ui.screens.XScreen
 import dev.synatools.app.ui.theme.BgDark
 import dev.synatools.app.ui.theme.SynaToolsTheme
 import dev.synatools.app.ui.theme.PrimaryNeon
@@ -53,7 +54,8 @@ import kotlinx.coroutines.withContext
 enum class Screen(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
   GAMES("Games", Icons.Default.SportsEsports),
   CATALOG("Catalog", Icons.Default.Download),
-  DIAGNOSTICS("Diagnostics", Icons.Default.Info)
+  DIAGNOSTICS("Diagnostics", Icons.Default.Info),
+  X("X", Icons.Default.SportsEsports)
 }
 
 class MainActivity : ComponentActivity() {
@@ -344,6 +346,8 @@ class MainActivity : ComponentActivity() {
             },
             privilegedClient = app.privilegedClient
           )
+
+          Screen.X -> XScreen()
         }
 
         // Detail Sheet
