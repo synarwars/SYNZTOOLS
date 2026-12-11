@@ -40,7 +40,9 @@ class DriverManager(private val context: Context) {
       var platformAbi = "android-bionic"
       val archiveEntries = mutableListOf<String>()
       val nativeLibraries = mutableListOf<String>()
-      val jsonManifests = mutableListOf<String>()\n      val abiLibraries = linkedMapOf<String, String>()\n      var packageKind = DriverPackageKind.UNKNOWN
+      val jsonManifests = mutableListOf<String>()
+      val abiLibraries = linkedMapOf<String, String>()
+      var packageKind = DriverPackageKind.UNKNOWN
       when (destFile.extension.lowercase()) {
         "zip" -> ZipFile(destFile).use { zip ->
           val entries = zip.entries()
@@ -166,7 +168,12 @@ class DriverManager(private val context: Context) {
     mode: String = "patch",
     carrierPackage: String = ""
   ): String {
-    require(driver.packageKind != DriverPackageKind.ROOT_MODULE && driver.packageKind != DriverPackageKind.VENDOR_STACK) {\n      "This archive is a complete vendor/module package, not a single app-local Vulkan ICD. It must use a dedicated module backend and device-specific compatibility checks."\n    }\n    require(driver.packageKind != DriverPackageKind.UNKNOWN || driver.driverType != DriverType.PANVK && driver.driverType != DriverType.VENDOR_STACK) {\n      "Unclassified package cannot be activated. Re-import and inspect its archive structure."\n    }\n    require(!(driver.localPath?.endsWith(".json", ignoreCase = true) == true && driver.nativeLibraries.isEmpty())) {
+    require(driver.packageKind != DriverPackageKind.ROOT_MODULE && driver.packageKind != DriverPackageKind.VENDOR_STACK) {
+      "This archive is a complete vendor/module package, not a single app-local Vulkan ICD. It must use a dedicated module backend and device-specific compatibility checks."
+    }
+    require(driver.packageKind != DriverPackageKind.UNKNOWN || driver.driverType != DriverType.PANVK && driver.driverType != DriverType.VENDOR_STACK) {
+      "Unclassified package cannot be activated. Re-import and inspect its archive structure."
+    }\n    require(!(driver.localPath?.endsWith(".json", ignoreCase = true) == true && driver.nativeLibraries.isEmpty())) {
       "This JSON manifest has no associated Vulkan .so library; import the matching driver archive or library."
     }
     require(!(driver.localPath?.endsWith(".so", ignoreCase = true) == true && !driver.libraryName.contains("vulkan", ignoreCase = true))) {
