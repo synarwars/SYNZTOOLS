@@ -10,6 +10,7 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.zip.ZipFile
 import java.util.concurrent.TimeUnit
 
 class DriverCatalogRepository(private val context: Context) {
@@ -148,8 +149,17 @@ class DriverCatalogRepository(private val context: Context) {
     // ALWAYS include all locally installed/downloaded drivers from storageDir
     val localInstalled = getInstalledDrivers()
     for (local in localInstalled) {
-      if (distinctDrivers.none { it.fileName.equals(local.fileName, ignoreCase = true) }) {
+      val existingIndex = distinctDrivers.indexOfFirst { it.fileName.equals(local.fileName, ignoreCase = true) }
+      if (existingIndex < 0) {
         distinctDrivers.add(local)
+      } else {
+        val remote = distinctDrivers[existingIndex]
+        distinctDrivers[existingIndex] = local.copy(
+          downloadUrl = remote.downloadUrl,
+          sourceRepo = remote.sourceRepo,
+          releaseDate = remote.releaseDate,
+          author = remote.author.ifBlank { local.author }
+        )
       }
     }
 
@@ -274,29 +284,55 @@ class DriverCatalogRepository(private val context: Context) {
 
   fun getInstalledDrivers(): List<DriverMetadata> {
     val list = mutableListOf<DriverMetadata>()
-    val files = storageDir.listFiles { _, name -> name.endsWith(".zip", ignoreCase = true) } ?: return emptyList()
+    val files = storageDir.listFiles { _, name ->
+      name.endsWith(".zip", ignoreCase = true) || name.endsWith(".so", ignoreCase = true)
+    } ?: return emptyList()
+
     for (file in files) {
-      val id = file.nameWithoutExtension
       var metaName = file.name
       var metaDesc = ""
       var metaVersion = "local"
-      var metaAuthor = "Custom / Installed"
-      var metaLib = "libvulkan_freedreno.so"
+      var metaAuthor = "Custom / Imported"
+      var metaLib = file.name
+      var packageKind = DriverPackageKind.UNKNOWN
+      var abiLibraries = emptyMap<String, String>()
+      var nativeLibraries = emptyList<String>()
+      var manifests = emptyList<String>()
+
       try {
-        java.util.zip.ZipFile(file).use { zip ->
-          val entry = zip.getEntry("meta.json")
-          if (entry != null) {
-            val metaStr = zip.getInputStream(entry).bufferedReader().readText()
-            val obj = json.parseToJsonElement(metaStr).jsonObject
-            obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaName = it }
-            obj["description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaDesc = it }
-            obj["driverVersion"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaVersion = it }
-            obj["author"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaAuthor = it }
-            obj["libraryName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaLib = it }
+        if (file.extension.equals("zip", true)) {
+          val report = UniversalDriverArchiveInspector.inspect(file)
+          packageKind = report.kind
+          abiLibraries = report.abiLibraries.mapKeys { it.key.androidName }
+          nativeLibraries = report.nativeLibraries
+          manifests = report.manifests
+          metaLib = report.libraryFor(AndroidDriverAbi.ARM64_V8A)
+            ?: report.abiLibraries.values.firstOrNull()
+            ?: metaLib
+          ZipFile(file).use { zip ->
+            val entry = zip.getEntry("meta.json")
+            if (entry != null) {
+              val metaStr = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+              val obj = json.parseToJsonElement(metaStr).jsonObject
+              obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaName = it }
+              obj["description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaDesc = it }
+              obj["driverVersion"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaVersion = it }
+              obj["author"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { metaAuthor = it }
+              obj["libraryName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let {
+                if (metaLib.isBlank()) metaLib = it
+              }
+            }
           }
+        } else {
+          val abi = UniversalDriverArchiveInspector.inspectStandaloneLibrary(file)
+          packageKind = DriverPackageKind.VULKAN_ICD
+          abiLibraries = mapOf(abi.androidName to file.name)
+          nativeLibraries = listOf(file.name)
         }
-      } catch (_: Exception) {
+      } catch (e: Exception) {
+        Log.w(TAG, "Could not validate local driver package ${file.name}: ${e.message}")
       }
+
       val support = GpuSupportParser.parse(
         assetName = file.name,
         releaseName = metaName,
@@ -311,7 +347,7 @@ class DriverCatalogRepository(private val context: Context) {
       )
       list.add(
         DriverMetadata(
-          id = id,
+          id = file.nameWithoutExtension,
           name = metaName,
           version = metaVersion,
           author = metaAuthor,
@@ -323,7 +359,12 @@ class DriverCatalogRepository(private val context: Context) {
           gpuSupport = support,
           driverType = driverType,
           isInstalled = true,
-          localPath = file.absolutePath
+          localPath = file.absolutePath,
+          nativeLibraries = nativeLibraries,
+          jsonManifests = manifests,
+          supportedAbis = abiLibraries.keys,
+          abiLibraries = abiLibraries,
+          packageKind = packageKind
         )
       )
     }

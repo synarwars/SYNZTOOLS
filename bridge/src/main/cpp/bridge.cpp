@@ -102,21 +102,11 @@ Java_dev_synatools_app_bootstrap_TurnipAppComponentFactory_nativeInit(
 
   LOGI("adrenotools_open_libvulkan succeeded, handle = %p", vkHandle);
 
-  // 4. Force early driver load before HWUI / Skia attempts to load vendor driver
-  auto pfn_vkGetInstanceProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
-    dlsym(vkHandle, "vkGetInstanceProcAddr")
-  );
-  if (pfn_vkGetInstanceProcAddr) {
-    auto pfn_vkEnumerateInstanceExtensionProperties =
-      reinterpret_cast<PFN_vkEnumerateInstanceExtensionProperties>(
-        pfn_vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceExtensionProperties")
-      );
-    if (pfn_vkEnumerateInstanceExtensionProperties) {
-      uint32_t count = 0;
-      pfn_vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
-      LOGI("Early extension probe returned %u extensions (driver pre-warmed)", count);
-    }
-  }
+  // 4. Do not enumerate Vulkan extensions during AppComponentFactory startup.
+  // Some vendor ICDs perform device/instance initialization from this probe before
+  // the target process has completed startup. The game will query the ICD normally
+  // when it creates its Vulkan instance; init_hooks resolves only the required entrypoints.
+  LOGI("Deferred Vulkan capability enumeration to the target application's normal Vulkan initialization");
 
   // 5. Initialize ByteHook & PLT hooks
   if (!init_hooks(vkHandle, pkgDataDirStr.c_str(), pkgCodeDirStr.c_str())) {

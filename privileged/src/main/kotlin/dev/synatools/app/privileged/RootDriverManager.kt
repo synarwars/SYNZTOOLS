@@ -239,6 +239,31 @@ class RootDriverManager(
     libraryNameHint: String,
     configJson: String,
   ): Result<CarrierInfo> = withContext(Dispatchers.IO) {
+    // Do not replace a system Vulkan HAL module with an app-local Vulkan ICD.
+    // Turnip packages expose an ICD entrypoint, while GraphicsEnvironment's carrier
+    // path expects a compatible HAL implementation and its complete dependency set.
+    // The old single-.so copy caused target apps to crash and could leave the carrier
+    // package modified until unpatch. Keep this route fail-closed until a real module
+    // backend with a matching HAL contract and rollback tests exists.
+    return@withContext Result.failure(
+      UnsupportedOperationException(
+        "Root zero-patch activation is disabled for this driver backend: a Vulkan ICD cannot safely replace the system Vulkan HAL. Use APK Patch mode with the app-local Turnip loader."
+      )
+    )
+    if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+      return@withContext Result.failure(IllegalArgumentException("Invalid target application package name."))
+    }
+    val config = try { JSONObject(configJson) } catch (e: Exception) {
+      return@withContext Result.failure(IllegalArgumentException("Invalid driver configuration JSON.", e))
+    }
+    if (config.optString("targetGpuFamily") != "ADRENO" ||
+      config.optString("driverType") != "TURNIP" ||
+      config.optString("packageKind") != "VULKAN_ICD" ||
+      config.optString("targetAbi") != "arm64-v8a") {
+      return@withContext Result.failure(IllegalArgumentException(
+        "Root GraphicsEnvironment backend is restricted to verified ARM64 Adreno Turnip ICD packages."
+      ))
+    }
     val carrier = resolveCarrierPackage().getOrElse { return@withContext Result.failure(it) }
 
     // 1. Extract the .so from the AdrenoTools / Turnip .zip into shared staging or world-readable cache
@@ -402,6 +427,9 @@ class RootDriverManager(
    * when no other target packages remain opted in.
    */
   suspend fun removeRootDriver(packageName: String): Result<Unit> = withContext(Dispatchers.IO) {
+    if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+      return@withContext Result.failure(IllegalArgumentException("Invalid target application package name."))
+    }
     val carrier = resolveCarrierPackage().getOrNull()
     val carrierLibDir = carrier?.libArm64Dir ?: ""
 

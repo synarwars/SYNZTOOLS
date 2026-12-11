@@ -20,6 +20,7 @@ class DriverDownloader(private val context: Context) {
 
   companion object {
     private const val TAG = "SynaTools-Downloader"
+    private const val MAX_ARCHIVE_BYTES = 768L * 1024 * 1024
   }
 
   private val client = OkHttpClient()
@@ -48,6 +49,7 @@ class DriverDownloader(private val context: Context) {
       }
 
       val totalBytes = body.contentLength()
+      require(totalBytes <= 0L || totalBytes <= MAX_ARCHIVE_BYTES) { "Driver archive exceeds the 768 MiB download limit." }
       var bytesReadTotal = 0L
 
       body.byteStream().use { input ->
@@ -57,8 +59,9 @@ class DriverDownloader(private val context: Context) {
           var lastPercent = -1
 
           while (input.read(buffer).also { read = it } != -1) {
-            output.write(buffer, 0, read)
             bytesReadTotal += read
+            require(bytesReadTotal <= MAX_ARCHIVE_BYTES) { "Driver archive exceeds the 768 MiB download limit." }
+            output.write(buffer, 0, read)
 
             val percent = if (totalBytes > 0) ((bytesReadTotal * 100) / totalBytes).toInt() else 0
             if (percent != lastPercent) {
@@ -71,7 +74,7 @@ class DriverDownloader(private val context: Context) {
 
       // Rename tmp file to target file
       if (destFile.exists()) destFile.delete()
-      tempFile.renameTo(destFile)
+      require(tempFile.renameTo(destFile)) { "Could not finalize downloaded driver archive." }
 
       // Inspect zip for meta.json
       var actualLibName = driver.libraryName
@@ -91,10 +94,28 @@ class DriverDownloader(private val context: Context) {
         Log.w(TAG, "Could not inspect zip meta.json: ${e.message}")
       }
 
+      val report = UniversalDriverArchiveInspector.inspect(destFile)
+      require(report.kind != DriverPackageKind.UNKNOWN) { "Downloaded archive has no recognized Vulkan driver payload." }
+      val selectedLibrary = report.libraryFor(AndroidDriverAbi.ARM64_V8A)
+        ?: report.abiLibraries.values.firstOrNull()
+        ?: actualLibName
+      val inferredType = GpuSupportParser.inferDriverType(
+        assetName = driver.fileName,
+        releaseName = driver.name,
+        bodyText = driver.description,
+        libraryName = selectedLibrary
+      )
       val updatedMetadata = driver.copy(
         isInstalled = true,
         localPath = destFile.absolutePath,
-        libraryName = actualLibName
+        libraryName = selectedLibrary,
+        driverType = inferredType,
+        packageKind = report.kind,
+        supportedAbis = report.abiLibraries.keys.map { it.androidName }.toSet(),
+        abiLibraries = report.abiLibraries.mapKeys { it.key.androidName },
+        archiveEntries = report.files.map { it.path },
+        nativeLibraries = report.nativeLibraries,
+        jsonManifests = report.manifests
       )
 
       emit(DownloadProgress.Completed(destFile, updatedMetadata))

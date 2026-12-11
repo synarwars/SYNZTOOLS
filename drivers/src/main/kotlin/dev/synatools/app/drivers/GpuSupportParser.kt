@@ -13,7 +13,10 @@ enum class SupportConfidence {
 enum class DriverType(val label: String) {
   TURNIP("Mesa Turnip"),
   QUALCOMM_BLOB("Qualcomm Blob"),
-  UNKNOWN("Driver")
+  PANVK("Mesa PanVK"),
+  VENDOR_STACK("Vendor Driver Stack"),
+  GENERIC_VULKAN("Vulkan ICD"),
+  UNKNOWN("Unclassified Driver")
 }
 
 enum class CompatibilityStatus {
@@ -28,13 +31,23 @@ data class GpuSupport(
   val supportedGens: Set<AdrenoGen> = emptySet(),
   val tentativeGens: Set<AdrenoGen> = emptySet(),
   val specificModels: Set<Int> = emptySet(),
+  val supportedFamilies: Set<GpuFamily> = emptySet(),
+  val tentativeFamilies: Set<GpuFamily> = emptySet(),
   val confidence: SupportConfidence = SupportConfidence.UNVERIFIED,
   val note: String = ""
 ) {
   fun isCompatibleWith(gpu: AdrenoGpu): CompatibilityStatus {
+    if (gpu.family != GpuFamily.ADRENO) {
+      if (confidence == SupportConfidence.UNVERIFIED || (supportedFamilies.isEmpty() && tentativeFamilies.isEmpty())) return CompatibilityStatus.UNVERIFIED
+      return when {
+        gpu.family in supportedFamilies -> CompatibilityStatus.COMPATIBLE
+        gpu.family in tentativeFamilies -> CompatibilityStatus.TENTATIVE
+        else -> CompatibilityStatus.INCOMPATIBLE
+      }
+    }
     if (gpu.gen == AdrenoGen.UNKNOWN) return CompatibilityStatus.UNVERIFIED
     if (confidence == SupportConfidence.UNVERIFIED ||
-      (supportedGens.isEmpty() && tentativeGens.isEmpty())
+      (supportedGens.isEmpty() && tentativeGens.isEmpty() && supportedFamilies.isEmpty() && tentativeFamilies.isEmpty())
     ) {
       return CompatibilityStatus.UNVERIFIED
     }
@@ -59,7 +72,7 @@ data class GpuSupport(
   val badgeLabels: List<String>
     get() {
       if (confidence == SupportConfidence.UNVERIFIED ||
-        (supportedGens.isEmpty() && tentativeGens.isEmpty())
+        (supportedGens.isEmpty() && tentativeGens.isEmpty() && supportedFamilies.isEmpty() && tentativeFamilies.isEmpty())
       ) {
         return listOf("Unverified GPU")
       }
@@ -76,6 +89,8 @@ data class GpuSupport(
           }
         }
       }
+      supportedFamilies.forEach { labels.add(it.label) }
+      tentativeFamilies.forEach { labels.add("${it.label} (?)") }
       return labels
     }
 }
@@ -123,8 +138,10 @@ object GpuSupportParser {
     bodyText: String,
     libraryName: String = ""
   ): DriverType {
-    val combined = "$assetName $releaseName $libraryName".lowercase()
+    val combined = "$assetName $releaseName $bodyText $libraryName".lowercase()
     return when {
+      combined.contains("panvk") || combined.contains("panfrost") || libraryName.contains("panfrost", true) -> DriverType.PANVK
+      combined.contains("magisk") || combined.contains("kernelsu") || combined.contains("apatch") || combined.contains("recovery") || combined.contains("components") -> DriverType.VENDOR_STACK
       libraryName.equals("vkgsl.so", ignoreCase = true) -> DriverType.QUALCOMM_BLOB
       combined.contains("qualcomm") ||
         (combined.contains("qcom") && !combined.contains("turnip")) ||
@@ -132,9 +149,8 @@ object GpuSupportParser {
           Regex("""v?\d{3}(\.\d+)?""").containsMatchIn(assetName.lowercase())) -> DriverType.QUALCOMM_BLOB
       combined.contains("turnip") || combined.contains("mesa") || combined.contains("freedreno") ||
         libraryName.contains("freedreno", ignoreCase = true) -> DriverType.TURNIP
-      bodyText.contains("turnip", ignoreCase = true) || bodyText.contains("mesa", ignoreCase = true) -> DriverType.TURNIP
-      bodyText.contains("qualcomm", ignoreCase = true) -> DriverType.QUALCOMM_BLOB
-      else -> DriverType.TURNIP
+      libraryName.contains("vulkan", ignoreCase = true) -> DriverType.GENERIC_VULKAN
+      else -> DriverType.UNKNOWN
     }
   }
 
@@ -158,6 +174,14 @@ object GpuSupportParser {
     siblingAssetNames: List<String> = emptyList()
   ): GpuSupport {
     val cleanAsset = assetName.substringBeforeLast(".zip")
+    val allText = "$assetName $releaseName $tagName $bodyText".lowercase()
+    if (allText.contains("panvk") || allText.contains("panfrost")) {
+      return GpuSupport(
+        tentativeFamilies = setOf(GpuFamily.MALI),
+        confidence = SupportConfidence.TENTATIVE,
+        note = "Mesa PanVK: Mali family; kernel interface and exact GPU generation still require validation"
+      )
+    }
 
     // 1. Check narrow model-specific asset filenames first
     if (SPECIFIC_710_720_REGEX.containsMatchIn(cleanAsset)) {

@@ -379,6 +379,15 @@ fun GameDetailSheet(
           else -> "Patch & Enable Custom Driver"
         }
 
+        if (selectedDriver != null && (!selectedDriver!!.canActivateWithCurrentBackend || selectedDriver!!.gpuSupport.isCompatibleWith(detectedGpu) != CompatibilityStatus.COMPATIBLE)) {
+          Text(
+            "This package is recognized, but no safe activation backend is available for it on this build. Only verified ARM64 Turnip ICDs on Adreno are enabled; other GPU packages remain inspectable until their vendor backend is implemented.",
+            fontSize = 12.sp,
+            color = WarningOrange
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+        }
+
         Button(
           onClick = {
             val drv = selectedDriver
@@ -386,7 +395,7 @@ fun GameDetailSheet(
               onPatchGame(game, drv, skiaRenderer)
             }
           },
-          enabled = selectedDriver != null && (!game.isDenylisted || isRootMode),
+          enabled = selectedDriver?.canActivateWithCurrentBackend == true && selectedDriver?.gpuSupport?.isCompatibleWith(detectedGpu) == CompatibilityStatus.COMPATIBLE && (!game.isDenylisted || isRootMode),
           colors = ButtonDefaults.buttonColors(containerColor = PrimaryNeon),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier
@@ -493,6 +502,33 @@ fun GameDetailSheet(
                 fontSize = 11.sp,
                 color = TextSecondary
               )
+            }
+
+            val packageDetailsDriver = selectedDriver ?: activeDriver
+            if (packageDetailsDriver != null && packageDetailsDriver.archiveEntries.isNotEmpty()) {
+              HorizontalDivider(color = SurfaceDark, modifier = Modifier.padding(vertical = 8.dp))
+              Text(
+                text = "Full package contents • ${packageDetailsDriver.archiveEntries.size} files • ${packageDetailsDriver.nativeLibraries.size} native libraries • ${packageDetailsDriver.jsonManifests.size} JSON manifests",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PrimaryNeon
+              )
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .heightIn(max = 180.dp)
+                  .verticalScroll(rememberScrollState())
+              ) {
+                packageDetailsDriver.archiveEntries.forEach { entry ->
+                  Text(
+                    text = entry,
+                    fontSize = 10.sp,
+                    color = TextSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                  )
+                }
+              }
             }
           }
         }

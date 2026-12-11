@@ -64,3 +64,9 @@ val verifyPatcherPayload by tasks.registering {
 tasks.named("preBuild") {
   dependsOn(verifyPatcherPayload)
 }
+
+// ApkPatcherTest consumes the vkprobe APK as an integration-test fixture.
+// Android's concrete test task is testDebugUnitTest (not the lifecycle "test" task).
+tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
+  dependsOn(":spike:vkprobe:assembleDebug")
+}
