@@ -135,10 +135,10 @@ public class TurnipAppComponentFactory extends AppComponentFactory {
 
       if (success) {
         sPipelineActive = true;
-        // Clear crash guard after 5 seconds of healthy execution
+        // Keep the crash guard armed for 30 seconds to cover early graphics initialization
         new Thread(() -> {
           try {
-            Thread.sleep(5000);
+            Thread.sleep(30000);
             nativeClearCrashGuard(aInfo.dataDir);
           } catch (Throwable ignored) {}
         }).start();
